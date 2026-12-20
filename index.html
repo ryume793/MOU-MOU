@@ -170,7 +170,7 @@ button{font-family:inherit;cursor:pointer;border:none}
         <div class="pips"><div class="pip" id="pip1"></div><div class="pip" id="pip2"></div></div>
         <div class="spacer"></div>
         <button class="ctlbtn hidden" id="undoBtn">↩ もどす</button>
-        <button class="ctlbtn hidden" id="slideBtn">まっすぐ</button><button class="ctlbtn hidden" id="swingBtn">回す</button><button class="ctlbtn hidden" id="rethinkBtn">考え直し</button>
+        <button class="ctlbtn hidden" id="rethinkBtn">考え直し</button>
         <button class="ctlbtn primary hidden" id="decideBtn">決定</button>
         <button class="ctlbtn primary hidden" id="endTurnBtn">手番終了</button>
       </div>
@@ -185,10 +185,10 @@ button{font-family:inherit;cursor:pointer;border:none}
     <div class="ic">🌿</div><div>相手の牧草地帯（草の場所）に、自分の牛<b>全員の頭</b>（角・鼻の側）を入れたら勝ち。背中の数字が力。</div>
     <div class="ic">🐄</div><div>1手で<b>2回</b>動ける。牛をタップして選び、<b>前へドラッグ</b>で前進。</div>
     <div class="ic">⬆️</div><div><b>前後をつかんで振る</b>と反対側を軸にターン（60°）。<b>力1だけ好きな向きまで</b>一気に回れる。同じ牛を2回動かしてもよい。</div>
-    <div class="ic">💪</div><div>前進で相手に当たると<b>まっすぐ押す／前か後ろを軸に回して押す</b>ことができる。力は1〜4。</div>
+    <div class="ic">💪</div><div>前進で相手に当たると押せる。<b>正面・真後ろだけまっすぐ</b>、それ以外は<b>前か後ろを軸に必ず相手が回る</b>。力は1〜4。</div>
     <div class="ic">↩️</div><div>後ろへ引くと<b>後退</b>できる。ただし<b>2回分</b>使う。後退では押せない。</div>
     <div class="ic">🔥</div><div>相手の頭が自分の牧草地に<b>3匹</b>入ったら<b>ふんばり！</b>自分の全牛の力が<b>+1</b>、音楽も変わる。</div>
-    <div class="ic">🐂</div><div><b>強い</b>牛は前からも押せる。<b>同じ力</b>は前足側の横から。<b>弱い</b>牛は後足側の横と真後ろから押せる。</div>
+    <div class="ic">🐂</div><div><b>強い</b>牛はどこからでも、<b>同じ力</b>は正面以外、<b>弱い</b>牛は後ろ半分（真後ろ・後足側の横）から押せる。</div>
     <div class="ic">🚫</div><div>押した先が盤の外・他の牛で塞がっていると押せない。連鎖押しもなし。</div>
   </div>
   <p style="text-align:center"><button class="bigbtn" id="helpClose">わかった</button></p>
@@ -271,8 +271,13 @@ function pushClass(attacker,victim,pushDir){
   const rel=((victim.dir-pushDir)%6+6)%6;
   return rel===3?'front':(rel===2||rel===4)?'frontSide':rel===0?'back':'backSide';
 }
+/* 正面(rel3)・真後ろ(rel0)だけまっすぐ。それ以外は必ず相手が回転する */
+function requiredPushMode(victim,pushDir){
+  const rel=((victim.dir-pushDir)%6+6)%6;
+  return rel===0||rel===3?'slide':'swing';
+}
 function actionCost(action){return action&&action.type==='backward'?2:1;}
-/* action: forward(pushMode slide|swing) / backward(2消費) / rotF|rotR(delta。力1は±3まで) */
+/* action: forward(pushModeは任意指定だが角度で決まる必須モードと一致必須) / backward(2消費) / rotF|rotR(delta。力1は±3まで) */
 function applyAction(state,player,action,actionsLeft){
   if(!action||typeof action.cowId!=='string')return null;
   if(actionsLeft!==undefined&&actionCost(action)>actionsLeft)return null;
@@ -292,13 +297,14 @@ function applyAction(state,player,action,actionsLeft){
       if(!canPush(state,me,hit,me.dir))return null;
       const hf=frontOf(hit);
       const hitEnd=(dest.q===hf.q&&dest.r===hf.r)?'front':'rear';
-      const mode=action.pushMode||'slide';
-      if(mode!=='slide'&&mode!=='swing')return null;
+      const mode=requiredPushMode(hit,me.dir);
+      if(action.pushMode&&action.pushMode!==mode)return null;
       let newRear=null,newDir=hit.dir;
       if(mode==='slide'){
         newRear={q:hit.rear.q+d.q,r:hit.rear.r+d.r};
       }else{
-        /* 前後どちらかを軸に60°回す: 当たった足だけがpushDirへ動き、反対足は残る */
+        /* 前後どちらかを軸に60°回す: 当たった足が押し方向へ逃げる側へ回り、反対足は残る。
+           着地は dest+d とは限らない（斜めの当たり方で軸周りの隣穴へ逃げる場合がある） */
         for(const delta of[1,-1]){
           const nd=((hit.dir+delta)%6+6)%6,ndir=DIRS[nd];
           let candRear;
@@ -306,9 +312,9 @@ function applyAction(state,player,action,actionsLeft){
           else candRear={q:hf.q-ndir.q,r:hf.r-ndir.r}; // 前足軸・尻が動く
           const candFront={q:candRear.q+ndir.q,r:candRear.r+ndir.r};
           const moved=hitEnd==='front'?candFront:candRear;
-          const pivot=hitEnd==='front'?candRear:candFront;
-          const oldPivot=hitEnd==='front'?hit.rear:hf;
-          if(moved.q===dest.q+d.q&&moved.r===dest.r+d.r&&pivot.q===oldPivot.q&&pivot.r===oldPivot.r){
+          const disp={q:moved.q-dest.q,r:moved.r-dest.r};
+          /* axial座標の内積×2。押し方向成分が正の回転だけが物理的に起きる */
+          if(2*disp.q*d.q+disp.q*d.r+disp.r*d.q+2*disp.r*d.r>0){
             newRear=candRear;newDir=nd;break;
           }
         }
@@ -355,9 +361,7 @@ function legalActions(state,player,actionsLeft){
   const out=[];
   for(const cow of state.cows){if(cow.owner!==player)continue;
     const deltas=cow.strength===1?[1,-1,2,-2,3]:[1,-1];
-    const cand=[{cowId:cow.id,type:'forward'},
-      {cowId:cow.id,type:'forward',pushMode:'slide'},
-      {cowId:cow.id,type:'forward',pushMode:'swing'}];
+    const cand=[{cowId:cow.id,type:'forward'}];
     if(actionsLeft>=2)cand.push({cowId:cow.id,type:'backward'});
     for(const t of['rotF','rotR'])for(const d of deltas)cand.push({cowId:cow.id,type:t,delta:d});
     const seen=new Set();
@@ -745,8 +749,8 @@ const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZ
 let mode=null; // 'cpu'|'online'|'2p'
 let cpuLevel=2,humanPlayer=0; // cpu戦で人間側
 let state=initialState(),turn=0,actionsLeft=2,gameOver=false,turnCount=1;
-let selectedId=null,preview=null,previewChoice=null; // preview:{action,result}
-const RULE_VERSION=3;
+let selectedId=null,preview=null; // preview:{action,result}
+const RULE_VERSION=4;
 let drag=null; // ドラッグ操作中 {pointerId,cowId,zone,mode,ready,action,result,...}
 let undoStack=[];let historyCount=new Map();
 let anim=null; // {from:Map id->{x,y,ang},to:...,t0,dur}
@@ -1129,6 +1133,22 @@ function draw(){
           c.beginPath();c.arc(pp.x,pp.y,8,0,7);c.fillStyle='#fff8e8';c.fill();
           c.lineWidth=2.5;c.strokeStyle='#4a2f1d';c.stroke();
           c.beginPath();c.arc(pp.x,pp.y,3,0,7);c.fillStyle='#ff8c2e';c.fill();
+          /* 軸足を中心に、当たった足が回る弧矢印 */
+          const hitFront=a.result.events.hitEnd==='front';
+          const mOld=hitFront?frontOf(old):old.rear,mNew=hitFront?frontOf(vc):vc.rear;
+          const op=toPx(hexXY(mOld.q,mOld.r)),np=toPx(hexXY(mNew.q,mNew.r));
+          const a0=Math.atan2(op.y-pp.y,op.x-pp.x),a1=Math.atan2(np.y-pp.y,np.x-pp.x);
+          let da=a1-a0;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;
+          const rr=Math.hypot(op.x-pp.x,op.y-pp.y);
+          c.strokeStyle='#ff8c2e';c.lineWidth=3.5;c.lineCap='round';
+          c.beginPath();c.arc(pp.x,pp.y,rr,a0,a1,da<0);c.stroke();
+          const tang=a1+(da<0?-1:1)*Math.PI/2,ah=9;
+          c.beginPath();
+          c.moveTo(np.x,np.y);
+          c.lineTo(np.x-Math.cos(tang-0.45)*ah,np.y-Math.sin(tang-0.45)*ah);
+          c.moveTo(np.x,np.y);
+          c.lineTo(np.x-Math.cos(tang+0.45)*ah,np.y-Math.sin(tang+0.45)*ah);
+          c.stroke();
         }
       }
       c.restore();
@@ -1208,27 +1228,24 @@ function refreshUI(){
   $('pip1').className='pip'+(actionsLeft>=1?' on':'')+(warnBack?' warn':'');
   $('pip2').className='pip'+(actionsLeft>=2?' on':'')+(warnBack?' warn':'');
   const mine=myTurn();
-  $('decideBtn').classList.toggle('hidden',!(mine&&preview&&!previewChoice));
-  $('slideBtn').classList.toggle('hidden',!(mine&&previewChoice));
-  $('swingBtn').classList.toggle('hidden',!(mine&&previewChoice));
-  $('rethinkBtn').classList.toggle('hidden',!(mine&&(preview||previewChoice)));
-  const canUndo=!gameOver&&!preview&&!previewChoice&&undoStack.length&&mode!=='online'&&
+  $('decideBtn').classList.toggle('hidden',!(mine&&preview));
+  $('rethinkBtn').classList.toggle('hidden',!(mine&&preview));
+  const canUndo=!gameOver&&!preview&&undoStack.length&&mode!=='online'&&
     ((mode==='cpu'&&turn===humanPlayer)||mode==='2p');
   $('undoBtn').classList.toggle('hidden',!canUndo);
   const mySide=(mode==='cpu'&&turn===humanPlayer)||mode==='2p'||(mode==='online'&&NET&&turn===NET.myIndex);
-  const canEnd=!gameOver&&!busy&&!netWaiting&&!preview&&!previewChoice&&mySide&&(actionsLeft<=0||legalActions(state,turn,actionsLeft).length===0);
+  const canEnd=!gameOver&&!busy&&!netWaiting&&!preview&&mySide&&(actionsLeft<=0||legalActions(state,turn,actionsLeft).length===0);
   $('endTurnBtn').classList.toggle('hidden',!canEnd);
   if(gameOver)$('msg').textContent='';
   else if(mode==='online'&&!mine)$('msg').textContent='相手の番…';
   else if(mode==='cpu'&&turn!==humanPlayer)$('msg').textContent='CPUの番…';
-  else if(previewChoice)$('msg').textContent='まっすぐ？ 回す？';
   else if(preview&&preview.action.type==='backward')$('msg').textContent='後退（2回ぶん）';
   else if(preview&&preview.result.events.pushedId){
     const me=state.cows.find(c=>c.id===preview.action.cowId);
     const vc=state.cows.find(c=>c.id===preview.result.events.pushedId);
     const ea=effectiveStrength(me,state),ev=effectiveStrength(vc,state);
     $('msg').textContent='💪 '+(ea>me.strength?me.strength+'+1':ea)+' で '+(ev>vc.strength?vc.strength+'+1':ev)+' を'+
-      (preview.result.events.pushMode==='swing'?'回して押す！':'押す！');
+      (preview.result.events.pushMode==='swing'?'↻回して押す！':'➡まっすぐ押す！');
   }
   else if(mine)$('msg').textContent=selectedId?(fb[turn]?'🔥ふんばり+1 前へ／前後／後ろへ引く':'前へ／前後／後ろへ引く'):'牛をタップ';
   else $('msg').textContent=(turn===0?'赤':'青')+'の番';
@@ -1275,7 +1292,7 @@ function updateAudioFromState(prevState,opts){
 }
 function startGame(){
   drag=null;gameGen++;state=initialState();turn=0;actionsLeft=2;gameOver=false;turnCount=1;
-  selectedId=null;preview=null;previewChoice=null;undoStack=[];historyCount=new Map();busy=false;
+  selectedId=null;preview=null;undoStack=[];historyCount=new Map();busy=false;
   recordHistory();
   show('gameScreen');
   AudioSys.setScene('battle');updateAudioFromState(null,{sting:false});AudioSys.se('start');
@@ -1283,7 +1300,7 @@ function startGame(){
   maybeCpu();
 }
 function endGame(winner,drawGame){
-  gameOver=true;preview=null;previewChoice=null;selectedId=null;
+  gameOver=true;preview=null;selectedId=null;
   AudioSys.setScene('ended');
   let title,sub;
   if(drawGame){title='引き分け';sub=winnerOf(state)===-2?'両者同時に全員入りました':'同じ局面が3回出ました';}
@@ -1316,7 +1333,7 @@ function doAction(action,actor,fromNet){
   if(mode!=='online'&&actor===turn)undoStack.push({state:before,actionsLeft});
   const cowBefore=before.cows.find(c=>c.id===action.cowId);
   const headsBefore=headsInPasture(before,actor);
-  state=r.state;preview=null;previewChoice=null;
+  state=r.state;preview=null;
   snapshotAnim(before);
   const effBefore=effectiveStrength(cowBefore,before);
   const funSting=funbariOf(state).some((v,i)=>v&&!funbariOf(before)[i]);
@@ -1338,7 +1355,7 @@ function doAction(action,actor,fromNet){
 }
 function endTurn(){
   if(gameOver)return;
-  turn=1-turn;actionsLeft=2;undoStack=[];selectedId=null;preview=null;previewChoice=null;
+  turn=1-turn;actionsLeft=2;undoStack=[];selectedId=null;preview=null;
   if(turn===0)turnCount++;
   if(recordHistory()>=3){refreshUI();endGame(-1,true);return;}
   AudioSys.se('turnChange',{player:turn});
@@ -1430,16 +1447,10 @@ function updateDrag(pt){
   if(drag.mode==='turn'&&drag.proj>=0.45&&Math.abs(drag.angleChange)<0.15)drag.mode='forward';
   else if(drag.mode==='forward'&&drag.zone!=='mid'&&Math.abs(drag.angleChange)>=0.5&&drag.proj<0.2)drag.mode='turn';
   else if(drag.mode==='backward'&&drag.proj>-0.08)drag.mode=null;
-  drag.ready=false;drag.action=null;drag.result=null;drag.illegal=false;drag.choices=null;
+  drag.ready=false;drag.action=null;drag.result=null;drag.illegal=false;
   if(drag.mode==='forward'){
-    const cand=['slide','swing'].map(m=>({cowId:cow.id,type:'forward',pushMode:m}))
-      .map(a=>({a,r:applyAction(state,turn,a,actionsLeft)})).filter(x=>x.r);
     const plain=applyAction(state,turn,{cowId:cow.id,type:'forward'},actionsLeft);
-    if(cand.length&&cand[0].r.events.pushedId){
-      drag.choices=cand;
-      drag.action=cand[0].a;drag.result=cand[0].r;
-      drag.ready=drag.proj>=0.45&&Math.abs(drag.perp)<=0.55;
-    }else if(plain){drag.action={cowId:cow.id,type:'forward'};drag.result=plain;
+    if(plain){drag.action={cowId:cow.id,type:'forward'};drag.result=plain;
       drag.ready=drag.proj>=0.45&&Math.abs(drag.perp)<=0.55;}
     else drag.illegal=drag.proj>=0.45;
   }else if(drag.mode==='backward'){
@@ -1461,12 +1472,11 @@ function updateDrag(pt){
     }
   }
   const msg=$('msg');
-  if(drag.ready&&drag.choices&&drag.choices.length>1)msg.textContent='離すと「まっすぐ／回す」を選べる';
-  else if(drag.ready&&drag.result&&drag.result.events.pushedId){
+  if(drag.ready&&drag.result&&drag.result.events.pushedId){
     const vc=state.cows.find(c=>c.id===drag.result.events.pushedId);
     const ea=effectiveStrength(cow,state),ev=effectiveStrength(vc,state);
     msg.textContent='💪 '+(ea>cow.strength?cow.strength+'+1':ea)+' で '+(ev>vc.strength?vc.strength+'+1':ev)+' を'+
-      (drag.result.events.pushMode==='swing'?'回して押す！':'押す！')+'離して決定';
+      (drag.result.events.pushMode==='swing'?'↻回して押す！':'➡まっすぐ押す！')+' 離して決定';
   }else if(drag.mode==='turn'&&drag.ready)
     msg.textContent='↻ '+Math.abs(Math.round(drag.clampedAngle*180/Math.PI))+'°'+(cow.strength===1?'（力1は自由）':'')+' 離して決定';
   else if(drag.ready&&drag.mode==='backward')msg.textContent='後退（2回ぶん）離して決定';
@@ -1490,11 +1500,6 @@ function finishDrag(e,cancelled){
   if(!drag||e.pointerId!==drag.pointerId)return;
   const d=drag;drag=null;
   if(!cancelled&&d.ready&&d.action&&myTurn()){
-    if(d.choices&&d.choices.length>1){
-      previewChoice=d.choices.map(x=>({action:x.a,result:x.r}));
-      preview=previewChoice[0];
-      AudioSys.se('button');refreshUI();return;
-    }
     if(mode==='online')netSendAction(d.action);
     else doAction(d.action,turn);
     return;
@@ -1512,11 +1517,11 @@ function canvasPos(e){
 }
 function startDrag(e,cow,pt){
   const hit=cowHit(pt,cow);if(!hit)return false;
-  selectedId=cow.id;preview=null;previewChoice=null;
+  selectedId=cow.id;preview=null;
   const zone=hit.along>view.p*0.18?'front':hit.along<-view.p*0.18?'rear':'mid';
   drag={pointerId:e.pointerId,cowId:cow.id,zone,startPt:pt,curPt:pt,
     mode:null,proj:0,perp:0,angleChange:0,clampedAngle:0,lastRawAngle:undefined,
-    ready:false,action:null,result:null,illegal:false,choices:null};
+    ready:false,action:null,result:null,illegal:false};
   try{cv.setPointerCapture(e.pointerId);}catch(err){}
   draw();return true;
 }
@@ -1569,7 +1574,7 @@ cv.addEventListener('pointerdown',e=>{
     }
     return;
   }
-  selectedId=null;preview=null;previewChoice=null;refreshUI();
+  selectedId=null;preview=null;refreshUI();
 });
 $('decideBtn').onclick=()=>{
   if(!preview||!myTurn())return;
@@ -1577,15 +1582,13 @@ $('decideBtn').onclick=()=>{
   if(mode==='online'){netSendAction(a);return;}
   doAction(a,turn);
 };
-$('slideBtn').onclick=()=>{if(!previewChoice)return;preview=previewChoice.find(x=>x.action.pushMode==='slide')||previewChoice[0];previewChoice=null;refreshUI();};
-$('swingBtn').onclick=()=>{if(!previewChoice)return;preview=previewChoice.find(x=>x.action.pushMode==='swing')||previewChoice[0];previewChoice=null;refreshUI();};
-$('rethinkBtn').onclick=()=>{preview=null;previewChoice=null;AudioSys.se('button');refreshUI();};
+$('rethinkBtn').onclick=()=>{preview=null;AudioSys.se('button');refreshUI();};
 $('undoBtn').onclick=()=>{
   if(drag)return;
   const u=undoStack.pop();if(!u)return;
   const k=stateKey(state,turn,actionsLeft);
   if(historyCount.has(k))historyCount.set(k,Math.max(0,historyCount.get(k)-1));
-  const prevUndo=state;state=u.state;actionsLeft=u.actionsLeft;preview=null;previewChoice=null;updateAudioFromState(prevUndo,{sting:false});
+  const prevUndo=state;state=u.state;actionsLeft=u.actionsLeft;preview=null;updateAudioFromState(prevUndo,{sting:false});
   AudioSys.se('button');refreshUI();
 };
 $('endTurnBtn').onclick=()=>{
@@ -1747,7 +1750,7 @@ function applyNetState(msg){
   const before=state;
   const prevHeads=[headsInPasture(before,0),headsInPasture(before,1)];
   state=msg.state;turn=msg.turn;actionsLeft=msg.actionsLeft;turnCount=msg.turnCount||turnCount;
-  preview=null;previewChoice=null;
+  preview=null;
   snapshotAnim(before);
   if(msg.lastAction){
     const cow=before.cows.find(c=>c.id===msg.lastAction.cowId);
@@ -1850,7 +1853,7 @@ function startOnlineGame(rematch){
 }
 function netSendAction(a){
   if(!NET)return;
-  preview=null;previewChoice=null;
+  preview=null;
   if(NET.authority){
     const r=applyAction(state,0,a,actionsLeft);
     const pushed=r?!!r.events.pushedId:false;
