@@ -10,7 +10,7 @@
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;height:100%;overscroll-behavior:none}
-body{font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;background:#f3e2c4;color:#5a3c23;position:fixed;inset:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+body{font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;background:#f3e2c4;color:#5a3c23;position:fixed;inset:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 button{font-family:inherit;cursor:pointer;border:none}
 .hidden{display:none!important}
 #app{height:100%;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
@@ -181,9 +181,9 @@ button{font-family:inherit;cursor:pointer;border:none}
 <div id="helpOverlay" class="overlay hidden"><div class="panel">
   <h2>あそびかた</h2>
   <div class="helpgrid">
-    <div class="ic">🌿</div><div>相手の牧草地帯に、自分の牛<b>全員の頭</b>（数字の側）を入れたら勝ち。</div>
-    <div class="ic">🐄</div><div>1手で<b>2回</b>動ける。牛をタップ → 動く先をタップ → 決定。</div>
-    <div class="ic">⬆️</div><div>動きは<b>前進</b>か、<b>前足・後足を軸に方向転換</b>（60°ずつ）。同じ牛を2回動かしてもよい。</div>
+    <div class="ic">🌿</div><div>相手の牧草地帯（草の場所）に、自分の牛<b>全員の頭</b>（角・鼻の側）を入れたら勝ち。背中の数字が力。</div>
+    <div class="ic">🐄</div><div>1手で<b>2回</b>動ける。牛をタップして選び、<b>前へドラッグ</b>で前進。</div>
+    <div class="ic">⬆️</div><div><b>前後をつかんで振る</b>と反対側を軸にターン（60°）。<b>力1だけ好きな向きまで</b>一気に回れる。同じ牛を2回動かしてもよい。</div>
     <div class="ic">💪</div><div>前進で相手に当たると<b>押せる</b>ことがある。力は1〜4。</div>
     <div class="ic">🐂</div><div><b>強い</b>牛は前からも押せる。<b>同じ力</b>は前足側の横から。<b>弱い</b>牛は後足側の横と真後ろから押せる。</div>
     <div class="ic">🚫</div><div>押した先が盤の外・他の牛で塞がっていると押せない。連鎖押しもなし。</div>
@@ -259,7 +259,7 @@ function pushClass(attacker,victim,pushDir){
   const rel=((victim.dir-pushDir)%6+6)%6;
   return rel===3?'front':(rel===2||rel===4)?'frontSide':rel===0?'back':'backSide';
 }
-/* action: {cowId,type:'forward'|'rotF'|'rotR',delta:+1|-1(rot時)} */
+/* action: {cowId,type:'forward'|'rotF'|'rotR',delta:回転量60°単位。力2-4は±1、力1だけ±1..3(好きな向き)可} */
 function applyAction(state,player,action){
   if(!action||typeof action.cowId!=='string')return null;
   const cow=state.cows.find(c=>c.id===action.cowId);
@@ -285,7 +285,8 @@ function applyAction(state,player,action){
       hit.rear=nd1;
     }
     me.rear={q:f.q,r:f.r};
-  }else if((action.type==='rotF'||action.type==='rotR')&&(action.delta===1||action.delta===-1)){
+  }else if((action.type==='rotF'||action.type==='rotR')&&Number.isInteger(action.delta)&&action.delta!==0&&
+      Math.abs(action.delta)<=(me.strength===1?3:1)){
     const nd=((me.dir+action.delta)%6+6)%6;
     const d=DIRS[nd];
     let newRear;
@@ -302,9 +303,9 @@ function applyAction(state,player,action){
 function legalActions(state,player){
   const out=[];
   for(const cow of state.cows){if(cow.owner!==player)continue;
-    const cand=[{cowId:cow.id,type:'forward'},
-      {cowId:cow.id,type:'rotF',delta:1},{cowId:cow.id,type:'rotF',delta:-1},
-      {cowId:cow.id,type:'rotR',delta:1},{cowId:cow.id,type:'rotR',delta:-1}];
+    const deltas=cow.strength===1?[1,-1,2,-2,3]:[1,-1];
+    const cand=[{cowId:cow.id,type:'forward'}];
+    for(const t of['rotF','rotR'])for(const d of deltas)cand.push({cowId:cow.id,type:t,delta:d});
     for(const a of cand){const r=applyAction(state,player,a);if(r)out.push({...a,result:r});}
   }
   return out;
@@ -657,6 +658,7 @@ let mode=null; // 'cpu'|'online'|'2p'
 let cpuLevel=2,humanPlayer=0; // cpu戦で人間側
 let state=initialState(),turn=0,actionsLeft=2,gameOver=false,turnCount=1;
 let selectedId=null,preview=null; // preview:{action,result}
+let drag=null; // ドラッグ操作中 {pointerId,cowId,zone,mode,ready,action,result,...}
 let undoStack=[];let historyCount=new Map();
 let anim=null; // {from:Map id->{x,y,ang},to:...,t0,dur}
 let names=['赤','青'];
@@ -705,88 +707,261 @@ function layoutSide(){
     gs.appendChild(side);}
   /* 縦: barTop / board / sideCol(msg+barBottom+controls) */
 }
-window.addEventListener('resize',()=>{layoutSide();resize();});
+window.addEventListener('resize',()=>{drag=null;layoutSide();resize();});
 window.addEventListener('orientationchange',()=>setTimeout(()=>{layoutSide();resize();},80));
 
-function drawBoard(c,W,H,p,cx,cy,forTitle){
-  /* 六角の板 */
-  c.save();c.translate(cx,cy);
+function seededRand(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;
+  let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;
+  return((t^t>>>14)>>>0)/4294967296;};}
+function boardPath(c,p){
   c.beginPath();
   [[0,-4.85],[4.2,-2.42],[4.2,2.42],[0,4.85],[-4.2,2.42],[-4.2,-2.42]]
     .forEach(([x,y],i)=>{i?c.lineTo(x*p,y*p):c.moveTo(x*p,y*p);});
   c.closePath();
-  c.fillStyle='#eed8b2';c.fill();
-  c.lineWidth=Math.max(3,p*0.09);c.strokeStyle='#b08a5a';c.stroke();
-  /* 牧草地帯（頂点三角形） */
-  const pastureTri=(owner)=>{
-    const pts=owner===1?[[0,-4.8],[-2.05,-1.65],[2.05,-1.65]]:[[0,4.8],[2.05,1.65],[-2.05,1.65]];
+}
+function pasturePts(owner){
+  /* 牧草9穴ちょうどを含む菱形（草の範囲＝勝利判定の穴と一致） */
+  return owner===1?[[0,-4.75],[2.15,-3],[0,-1.5],[-2.15,-3]]
+                  :[[0,4.75],[-2.15,3],[0,1.5],[2.15,3]];
+}
+function inPastureArea(x,y){
+  const d=(cx,cy)=>Math.abs(x-cx)/2.3+Math.abs(y-cy)/1.85;
+  return d(0,-3)<=1||d(0,3)<=1;
+}
+function drawBoard(c,W,H,p,cx,cy,forTitle){
+  /* 荒野の盤。草は牧草地帯だけ。質感はシード固定でちらつかない。 */
+  const rnd=seededRand(20261220);
+  c.save();c.translate(cx,cy);
+  boardPath(c,p);
+  const g=c.createRadialGradient(0,0,p*0.5,0,0,p*4.9);
+  g.addColorStop(0,'#e2bc84');g.addColorStop(0.7,'#d3a968');g.addColorStop(1,'#bd8c4e');
+  c.fillStyle=g;c.fill();
+  c.save();boardPath(c,p);c.clip();
+  /* 乾いた斑 */
+  for(let i=0;i<16;i++){
+    const x=(rnd()*8-4)*p,y=(rnd()*9-4.5)*p,r=(0.6+rnd()*0.9)*p;
+    c.beginPath();c.ellipse(x,y,r,r*0.62,rnd()*3,0,7);
+    c.fillStyle=rnd()<0.5?'rgba(255,230,180,.16)':'rgba(140,95,45,.14)';c.fill();
+  }
+  /* ひび割れ */
+  c.strokeStyle='rgba(122,82,40,.42)';c.lineWidth=Math.max(1,p*0.028);c.lineCap='round';
+  c.beginPath();
+  for(let i=0;i<85;i++){
+    let x=(rnd()*8.2-4.1)*p,y=(rnd()*9.4-4.7)*p;
+    if(inPastureArea(x/p,y/p))continue; /* 牧草地帯には描かない */
+    c.moveTo(x,y);
+    const segs=2+Math.floor(rnd()*2);let a=rnd()*Math.PI*2;
+    for(let k=0;k<segs;k++){a+=(rnd()-0.5)*1.5;
+      x+=Math.cos(a)*(0.16+rnd()*0.22)*p;y+=Math.sin(a)*(0.16+rnd()*0.22)*p;c.lineTo(x,y);}
+  }
+  c.stroke();
+  /* 小石 */
+  const stoneCols=['#cbb083','#b8935e','#e6cf9f'];
+  for(let si=0;si<3;si++){
+    c.fillStyle=stoneCols[si];c.beginPath();
+    for(let i=0;i<38;i++){
+      const x=(rnd()*8.2-4.1)*p,y=(rnd()*9.4-4.7)*p;
+      if(inPastureArea(x/p,y/p))continue;
+      const r=(0.035+rnd()*0.05)*p;
+      c.moveTo(x+r,y);c.ellipse(x,y,r,r*0.66,rnd()*3,0,7);
+    }
+    c.fill();
+  }
+  /* 牧草地帯: 草はここだけ */
+  for(const owner of[1,0]){
+    const pts=pasturePts(owner);
     c.beginPath();
     pts.forEach(([x,y],i)=>{i?c.lineTo(x*p,y*p):c.moveTo(x*p,y*p);});
     c.closePath();
-    c.fillStyle=owner===1?'rgba(52,48,46,.88)':'rgba(176,58,60,.88)';c.fill();
-  };
-  pastureTri(1);pastureTri(0);
+    const pg=c.createLinearGradient(0,owner===1?-4.8*p:1.65*p,0,owner===1?-1.65*p:4.8*p);
+    pg.addColorStop(0,'#86c464');pg.addColorStop(1,'#4c8a3d');
+    c.fillStyle=pg;c.fill();
+    c.save();c.clip();
+    const bladeCols=['#3f7d33','#5da244','#93d169'];
+    for(let bi=0;bi<3;bi++){
+      c.strokeStyle=bladeCols[bi];c.lineWidth=Math.max(1.4,p*0.042);c.lineCap='round';
+      c.beginPath();
+      for(let i=0;i<95;i++){
+        /* 菱形内のランダム点 */
+        let a,b;do{a=rnd()*2-1;b=rnd()*2-1;}while(Math.abs(a)+Math.abs(b)>1);
+        const cy=owner===1?-3:3;
+        const x=a*2.15*p;
+        const y=(cy+(owner===1?(b>0?b*1.5:b*1.75):(b>0?b*1.75:b*1.5)))*p;
+        const h=(0.13+rnd()*0.13)*p,lean=(rnd()-0.5)*0.09*p;
+        c.moveTo(x,y);c.quadraticCurveTo(x+lean*0.4,y-h*0.6,x+lean,y-h);
+      }
+      c.stroke();
+    }
+    c.restore();
+    /* 境界の柵（中央側の2辺）と所有者色の縁取り */
+    const apex=owner===1?pts[2]:pts[2],sideL=owner===1?pts[3]:pts[1],sideR=owner===1?pts[1]:pts[3];
+    c.strokeStyle='#8a6238';c.lineWidth=Math.max(2,p*0.05);c.lineCap='round';
+    c.beginPath();
+    c.moveTo(sideL[0]*p,sideL[1]*p);c.lineTo(apex[0]*p,apex[1]*p);c.lineTo(sideR[0]*p,sideR[1]*p);
+    c.stroke();
+    for(const[ex,ey]of[sideL,sideR]){
+      for(let i=0;i<=4;i++){
+        const x=(ex+(apex[0]-ex)*i/4)*p,y=(ey+(apex[1]-ey)*i/4)*p;
+        c.fillStyle='#7a5228';
+        if(owner===0){c.beginPath();c.arc(x,y,p*0.075,0,7);c.fill();}
+        else c.fillRect(x-p*0.06,y-p*0.06,p*0.12,p*0.12);
+      }
+    }
+    c.beginPath();
+    pts.forEach(([x,y],i)=>{i?c.lineTo(x*p,y*p):c.moveTo(x*p,y*p);});
+    c.closePath();
+    c.lineWidth=Math.max(2.5,p*0.065);
+    c.strokeStyle=owner===0?'#b03a3c':'#2b5c80';c.stroke();
+  }
+  c.restore();
+  boardPath(c,p);
+  c.lineWidth=Math.max(3,p*0.09);c.strokeStyle='#7a5228';c.stroke();
   /* 穴 */
   for(let q=-4;q<=4;q++)for(let r=-4;r<=4;r++){
     if(!inBoard(q,r))continue;
     const pt=hexXY(q,r),x=pt.x*p,y=pt.y*p;
     const inP=PASTURE_SET[0].has(key(q,r))||PASTURE_SET[1].has(key(q,r));
-    c.beginPath();c.arc(x,y,p*(inP?0.19:0.17),0,7);
-    c.fillStyle=inP?'#f5f0e1':'#d6bc92';c.fill();
-    c.lineWidth=Math.max(1,p*0.03);c.strokeStyle='rgba(120,85,45,.55)';c.stroke();
-    if(inP){c.strokeStyle='rgba(120,200,110,.9)';c.lineWidth=Math.max(1.5,p*0.045);
-      c.beginPath();c.moveTo(x-p*0.07,y+p*0.08);c.lineTo(x-p*0.07,y-p*0.08);
-      c.moveTo(x,y+p*0.09);c.lineTo(x,y-p*0.11);
-      c.moveTo(x+p*0.07,y+p*0.08);c.lineTo(x+p*0.07,y-p*0.08);c.stroke();}
+    c.beginPath();c.arc(x,y,p*(inP?0.18:0.17),0,7);
+    c.fillStyle=inP?'#54402a':'#8a6238';c.fill();
+    c.beginPath();c.arc(x,y-p*0.045,p*0.13,Math.PI*1.08,Math.PI*1.92);
+    c.strokeStyle='rgba(40,24,10,.55)';c.lineWidth=Math.max(1.5,p*0.045);c.stroke();
+    c.beginPath();c.arc(x,y+p*0.02,p*(inP?0.18:0.17),Math.PI*0.15,Math.PI*0.85);
+    c.strokeStyle=inP?'rgba(220,255,190,.75)':'rgba(240,217,168,.9)';
+    c.lineWidth=Math.max(1,p*0.032);c.stroke();
   }
   c.restore();
 }
+let boardCache=null;
+function boardLayer(){
+  const dpr=cv.width/Math.max(1,view.w);
+  const k=[cv.width,cv.height,view.p.toFixed(2),view.cx,view.cy].join('|');
+  if(boardCache&&boardCache.k===k)return boardCache.cv;
+  const oc=document.createElement('canvas');oc.width=cv.width;oc.height=cv.height;
+  const c=oc.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);
+  drawBoard(c,view.w,view.h,view.p,view.cx,view.cy);
+  boardCache={k,cv:oc};return oc;
+}
 function drawCow(c,cow,px,py,ang,p,opt){
+  /* 牛フィギュア（真上）。+x=頭方向。背中中央に背番号。 */
   opt=opt||{};const col=COLORS[cow.owner];
-  c.save();c.translate(px,py);c.rotate(ang);
-  c.globalAlpha=opt.alpha!=null?opt.alpha:1;
-  const L=1.72*p,Wd=0.54*p;
-  /* 影 */
-  if(!opt.ghost){c.fillStyle='rgba(90,60,35,.25)';
-    roundRect(c,-L/2+p*0.06,-Wd/2+p*0.08,L,Wd,Wd*0.32);c.fill();}
-  /* 脚（前後） */
-  [-0.5,0.5].forEach(off=>{
-    c.beginPath();c.arc(off*p,0,p*0.15,0,7);
-    c.fillStyle='#966236';c.fill();
-    c.beginPath();c.arc(off*p,-p*0.03,p*0.11,0,7);
-    c.fillStyle='#c48a54';c.fill();
-  });
-  /* 胴（頭側が長い） */
-  const x0=-0.77*p;
-  roundRect(c,x0,-Wd/2,L,Wd,Wd*0.34);
-  c.fillStyle=col.top;c.fill();
-  c.lineWidth=Math.max(1.5,p*0.035);c.strokeStyle=col.dark;c.stroke();
-  /* 側面の淡い帯 */
-  c.fillStyle='rgba(232,214,186,.85)';
-  roundRect(c,x0+2,Wd/2-p*0.11,L-4,p*0.09,4);c.fill();
-  /* 頭部 */
-  c.fillStyle=col.light;
-  roundRect(c,0.53*p,-Wd/2,0.42*p,Wd,Wd*0.34);c.fill();
-  /* 目（白点2つ・原作） */
-  c.fillStyle='#fff8e8';
-  [-0.13,0.13].forEach(off=>{c.beginPath();c.arc(0.82*p,off*p,p*0.045,0,7);c.fill();});
-  if(opt.selected){c.lineWidth=Math.max(3,p*0.07);c.strokeStyle='#ffd94d';
-    roundRect(c,x0-p*0.07,-Wd/2-p*0.07,L+p*0.14,Wd+p*0.14,Wd*0.45);c.stroke();}
-  if(opt.ghost){c.lineWidth=Math.max(2.5,p*0.06);c.strokeStyle=opt.push?'#ff8c2e':'#ffffff';
-    roundRect(c,x0,-Wd/2,L,Wd,Wd*0.34);c.stroke();}
+  const alpha=opt.alpha!=null?opt.alpha:1;
+  /* 影（光源固定） */
+  if(!opt.ghost){
+    c.save();c.globalAlpha=alpha;c.translate(px+2,py+4);c.rotate(ang);
+    c.beginPath();c.ellipse(0,0,0.88*p,0.34*p,0,0,7);
+    c.fillStyle='rgba(60,35,15,.28)';c.fill();c.restore();
+  }
+  c.save();c.translate(px,py);c.rotate(ang);c.globalAlpha=alpha;
+  const ink='#4a2f1d';
+  /* 尾 */
+  c.strokeStyle=ink;c.lineCap='round';c.lineWidth=Math.max(2,p*0.055);
+  c.beginPath();c.moveTo(-0.70*p,0);
+  c.quadraticCurveTo(-0.88*p,0.03*p,-0.90*p,0.13*p);c.stroke();
+  c.beginPath();c.ellipse(-0.90*p,0.16*p,0.055*p,0.09*p,0.5,0,7);
+  c.fillStyle=col.dark;c.fill();c.strokeStyle=ink;c.lineWidth=Math.max(1,p*0.03);c.stroke();
+  /* 蹄（前後ペア・胴の外側） */
+  for(const[hx,hy,rx,ry]of[[0.50,0.29,0.085,0.055],[0.50,-0.29,0.085,0.055],
+      [-0.50,0.28,0.075,0.05],[-0.50,-0.28,0.075,0.05]]){
+    c.beginPath();c.ellipse(hx*p,hy*p,rx*p,ry*p,0,0,7);
+    c.fillStyle='#5a3c23';c.fill();
+    c.strokeStyle=ink;c.lineWidth=Math.max(1,p*0.028);c.stroke();
+  }
+  /* 耳と角 */
+  for(const sd of[1,-1]){
+    c.beginPath();c.ellipse(0.66*p,sd*0.27*p,0.13*p,0.075*p,sd*0.55,0,7);
+    c.fillStyle=col.light;c.fill();c.strokeStyle=ink;c.lineWidth=Math.max(1,p*0.03);c.stroke();
+    c.beginPath();
+    c.moveTo(0.70*p,sd*0.16*p);
+    c.quadraticCurveTo(0.78*p,sd*0.34*p,0.66*p,sd*0.38*p);
+    c.quadraticCurveTo(0.72*p,sd*0.26*p,0.62*p,sd*0.20*p);
+    c.closePath();c.fillStyle='#f2e3c2';c.fill();c.stroke();
+  }
+  /* 胴（肩>尻のベジェ輪郭） */
+  const bodyPath=()=>{
+    c.beginPath();
+    c.moveTo(0.58*p,0);
+    c.bezierCurveTo(0.58*p,-0.30*p,0.40*p,-0.345*p,0.16*p,-0.33*p);
+    c.bezierCurveTo(-0.18*p,-0.315*p,-0.52*p,-0.31*p,-0.66*p,-0.20*p);
+    c.bezierCurveTo(-0.76*p,-0.12*p,-0.76*p,0.12*p,-0.66*p,0.20*p);
+    c.bezierCurveTo(-0.52*p,0.31*p,-0.18*p,0.315*p,0.16*p,0.33*p);
+    c.bezierCurveTo(0.40*p,0.345*p,0.58*p,0.30*p,0.58*p,0);
+    c.closePath();
+  };
+  bodyPath();c.fillStyle=col.top;c.fill();
+  c.save();bodyPath();c.clip();
+  if(cow.owner===0){
+    /* 赤: 生成りの斑点（体の中だけ） */
+    c.fillStyle='rgba(255,244,220,.9)';
+    for(const[sx,sy,sr]of[[0.34,-0.20,0.15],[-0.05,0.24,0.13],[-0.44,-0.16,0.12],[0.02,-0.26,0.09]]){
+      c.beginPath();c.ellipse(sx*p,sy*p,sr*p,sr*0.72*p,0.6,0,7);c.fill();
+    }
+  }else{
+    /* 青: 背番号の前後の横帯 */
+    c.fillStyle='rgba(255,244,220,.92)';
+    c.fillRect(0.27*p,-0.36*p,0.085*p,0.72*p);
+    c.fillRect(-0.355*p,-0.36*p,0.085*p,0.72*p);
+  }
+  /* 背の照り */
+  c.beginPath();c.ellipse(0.05*p,-0.10*p,0.52*p,0.16*p,0,0,7);
+  c.fillStyle='rgba(255,255,255,.16)';c.fill();
   c.restore();
-  /* 力チップ（常時正立・頭側） */
+  bodyPath();c.lineWidth=Math.max(1.5,p*0.04);c.strokeStyle=ink;c.stroke();
+  /* 頭 */
+  c.beginPath();
+  c.moveTo(0.52*p,-0.20*p);
+  c.bezierCurveTo(0.72*p,-0.23*p,0.86*p,-0.18*p,0.94*p,-0.09*p);
+  c.bezierCurveTo(0.99*p,-0.03*p,0.99*p,0.03*p,0.94*p,0.09*p);
+  c.bezierCurveTo(0.86*p,0.18*p,0.72*p,0.23*p,0.52*p,0.20*p);
+  c.bezierCurveTo(0.44*p,0.10*p,0.44*p,-0.10*p,0.52*p,-0.20*p);
+  c.closePath();c.fillStyle=col.light;c.fill();
+  c.lineWidth=Math.max(1.5,p*0.038);c.strokeStyle=ink;c.stroke();
+  /* 口吻 */
+  c.beginPath();c.ellipse(0.88*p,0,0.11*p,0.145*p,0,0,7);
+  c.fillStyle='#f2e3c2';c.fill();c.strokeStyle=ink;c.lineWidth=Math.max(1,p*0.03);c.stroke();
+  c.fillStyle='#7a4a3a';
+  for(const sd of[1,-1]){c.beginPath();c.arc(0.91*p,sd*0.065*p,Math.max(1.2,p*0.032),0,7);c.fill();}
+  /* 目 */
+  for(const sd of[1,-1]){
+    c.beginPath();c.arc(0.71*p,sd*0.155*p,Math.max(1.6,p*0.046),0,7);
+    c.fillStyle='#2c1c10';c.fill();
+    c.beginPath();c.arc(0.725*p,sd*0.14*p,Math.max(0.7,p*0.016),0,7);
+    c.fillStyle='#fff';c.fill();
+  }
+  /* 選択・ゴーストのリング */
+  if(opt.selected||opt.ghost){
+    c.beginPath();c.ellipse(0.02*p,0,1.02*p,0.47*p,0,0,7);
+    c.lineWidth=Math.max(4.5,p*0.11);c.strokeStyle='rgba(74,47,29,.9)';c.stroke();
+    c.beginPath();c.ellipse(0.02*p,0,1.02*p,0.47*p,0,0,7);
+    c.lineWidth=Math.max(2.5,p*0.06);
+    c.strokeStyle=opt.ghost?(opt.push?'#ff8c2e':'#ffffff'):'#ffd94d';c.stroke();
+  }
+  /* つかみハンドル（前後）と前進シェブロン */
+  if(opt.handles){
+    for(const hx of[0.5,-0.5]){
+      c.beginPath();c.arc(hx*p,0,p*0.30,0,7);
+      c.lineWidth=Math.max(3.5,p*0.085);c.strokeStyle='rgba(74,47,29,.85)';c.stroke();
+      c.beginPath();c.arc(hx*p,0,p*0.30,0,7);
+      c.lineWidth=Math.max(2,p*0.045);c.strokeStyle='#fff8e8';c.stroke();
+    }
+    c.strokeStyle='#ffd94d';c.lineWidth=Math.max(3,p*0.075);c.lineCap='round';c.lineJoin='round';
+    c.beginPath();
+    c.moveTo(0.29*p,-0.11*p);c.lineTo(0.41*p,0);c.lineTo(0.29*p,0.11*p);
+    c.stroke();
+  }
+  c.restore();
+  /* 背番号（背中中央・数字は常時正立） */
   if(!opt.noChip){
-    const hx=px+Math.cos(ang)*0.5*p,hy=py+Math.sin(ang)*0.5*p;
-    c.save();c.globalAlpha=opt.alpha!=null?opt.alpha:1;
-    c.beginPath();c.arc(hx,hy,p*0.24,0,7);
+    c.save();c.globalAlpha=alpha;
+    if(opt.inPasture){
+      c.beginPath();c.arc(px,py,p*0.285,0,7);
+      c.lineWidth=Math.max(2.5,p*0.06);c.strokeStyle='#e8b81e';c.stroke();
+    }
+    c.beginPath();c.arc(px,py,p*0.23,0,7);
     c.fillStyle='#fff8e8';c.fill();
-    c.lineWidth=Math.max(1.5,p*0.04);c.strokeStyle='#5a3c23';c.stroke();
-    c.fillStyle='#5a3c23';c.font='900 '+Math.round(p*0.34)+'px sans-serif';
+    c.lineWidth=Math.max(2,p*0.05);c.strokeStyle=col.dark;c.stroke();
+    c.fillStyle='#3d2817';c.font='900 '+Math.round(p*0.34)+'px sans-serif';
     c.textAlign='center';c.textBaseline='middle';
-    c.fillText(String(cow.strength),hx,hy+p*0.02);
-    if(opt.inPasture){c.font=Math.round(p*0.3)+'px sans-serif';
-      c.fillText('🌿',hx+p*0.3,hy-p*0.28);}
+    c.fillText(String(cow.strength),px,py+p*0.015);
     c.restore();
   }
 }
@@ -801,13 +976,13 @@ function draw(){
   if(!view.w)return;
   const c=ctx2;c.clearRect(0,0,view.w,view.h);
   if(flipView()){c.save();c.translate(2*view.cx,2*view.cy);c.scale(-1,-1);
-    drawBoard(c,view.w,view.h,view.p,view.cx,view.cy);c.restore();}
-  else drawBoard(c,view.w,view.h,view.p,view.cx,view.cy);
+    c.drawImage(boardLayer(),0,0,view.w,view.h);c.restore();}
+  else c.drawImage(boardLayer(),0,0,view.w,view.h);
   const ds=displayState();
   /* ゴースト（選択中・プレビュー前） */
   let ghosts=[];
-  if(myTurn()&&selectedId&&!preview){
-    ghosts=legalActions(state,turn).filter(a=>a.cowId===selectedId);
+  if(myTurn()&&selectedId&&!preview&&!drag){
+    ghosts=legalActions(state,turn).filter(a=>a.cowId===selectedId&&Math.abs(a.delta||1)<=1);
     for(const a of ghosts){
       const rc=a.result.state.cows.find(x=>x.id===selectedId);
       const pos=cowXY(rc),px=toPx(pos);
@@ -836,6 +1011,23 @@ function draw(){
       }
     }
   }
+  /* ドラッグ中の到達ゴースト */
+  if(drag&&drag.result){
+    const rc=drag.result.state.cows.find(x=>x.id===drag.cowId);
+    const pos=cowXY(rc),gp=toPx(pos);
+    const isPush=!!drag.result.events.pushedId;
+    if(isPush){
+      const vc=drag.result.state.cows.find(x=>x.id===drag.result.events.pushedId);
+      const vp=cowXY(vc),vpx=toPx(vp);
+      drawCow(c,vc,vpx.x,vpx.y,flipAng(vp.ang),view.p,{alpha:0.55,ghost:true,push:true});
+      const cur=state.cows.find(x=>x.id===drag.cowId);
+      const cp=toPx(cowXY(cur));
+      c.save();c.strokeStyle='#ff8c2e';c.lineWidth=Math.max(4,view.p*0.13);
+      c.lineCap='round';c.beginPath();c.moveTo(cp.x,cp.y);c.lineTo(vpx.x,vpx.y);c.stroke();
+      c.restore();
+    }
+    drawCow(c,rc,gp.x,gp.y,flipAng(pos.ang),view.p,{alpha:drag.ready?0.75:0.45,ghost:true,push:isPush});
+  }
   /* 牛本体（アニメーション補間） */
   const now=performance.now();
   for(const cow of ds.cows){
@@ -848,10 +1040,24 @@ function draw(){
       while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;
       pos={x:f.x+(pos.x-f.x)*e,y:f.y+(pos.y-f.y)*e,ang:f.ang+da*e};
     }
-    const px=toPx(pos);
+    let px=toPx(pos),ang=flipAng(pos.ang);
+    if(drag&&cow.id===drag.cowId&&drag.mode){
+      if(drag.mode==='forward'){
+        const t=drag.result?Math.max(0,Math.min(1,drag.proj)):Math.max(0,Math.min(0.2,drag.proj));
+        px={x:px.x+Math.cos(ang)*t*view.p,y:px.y+Math.sin(ang)*t*view.p};
+      }else{
+        const axis=dragAxisPx(cow,drag.zone);
+        const a=drag.clampedAngle;
+        const dx=px.x-axis.x,dy=px.y-axis.y;
+        px={x:axis.x+dx*Math.cos(a)-dy*Math.sin(a),
+            y:axis.y+dx*Math.sin(a)+dy*Math.cos(a)};
+        ang+=a;
+      }
+    }
     const f=frontOf(cow);
-    drawCow(c,cow,px.x,px.y,flipAng(pos.ang),view.p,{
+    drawCow(c,cow,px.x,px.y,ang,view.p,{
       selected:cow.id===selectedId&&!preview,
+      handles:cow.id===selectedId&&!preview&&myTurn(),
       inPasture:PASTURE_SET[1-cow.owner].has(key(f.q,f.r))});
   }
   if(anim&&now-anim.t0<anim.dur)requestAnimationFrame(draw);
@@ -887,7 +1093,7 @@ function refreshUI(){
     const vc=state.cows.find(c=>c.id===preview.result.events.pushedId);
     $('msg').textContent='💪 '+me.strength+' で '+vc.strength+' を押す！';
   }
-  else if(mine)$('msg').textContent=selectedId?'動く先をタップ':'牛をタップ';
+  else if(mine)$('msg').textContent=selectedId?'前へ／前後をつかむ':'牛をタップ';
   else $('msg').textContent=(turn===0?'赤':'青')+'の番';
   draw();
 }
@@ -902,7 +1108,7 @@ function recordHistory(){
   return historyCount.get(k);
 }
 function startGame(){
-  gameGen++;state=initialState();turn=0;actionsLeft=2;gameOver=false;turnCount=1;
+  drag=null;gameGen++;state=initialState();turn=0;actionsLeft=2;gameOver=false;turnCount=1;
   selectedId=null;preview=null;undoStack=[];historyCount=new Map();busy=false;
   recordHistory();
   show('gameScreen');
@@ -999,6 +1205,94 @@ function maybeCpu(){
     stepFn();
   },650);
 }
+/* ===== ドラッグ操作 =====
+   選択後: 胴中央から前へ=前進 / 前をつかんで振る=後足軸ターン /
+   後ろをつかんで振る=前足軸ターン。離して確定、戻して離すとキャンセル。
+   力1だけターンで好きな向き(最大180°)まで一気に回れる。 */
+function cowHit(pt,cow){
+  const pos=cowXY(cow),cp=toPx(pos),ang=flipAng(pos.ang);
+  const dx=pt.x-cp.x,dy=pt.y-cp.y;
+  const along=dx*Math.cos(ang)+dy*Math.sin(ang);
+  const perp=-dx*Math.sin(ang)+dy*Math.cos(ang);
+  if(Math.abs(along)<view.p*0.98&&Math.abs(perp)<view.p*0.5)return{along,perp};
+  return null;
+}
+function dragAxisPx(cow,zone){
+  const axis=zone==='front'?cow.rear:frontOf(cow);
+  return toPx(hexXY(axis.q,axis.r));
+}
+function normAngle(a){while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a;}
+function updateDrag(pt){
+  if(!drag)return;
+  drag.curPt=pt;
+  const cow=state.cows.find(c=>c.id===drag.cowId);
+  if(!cow){drag=null;return;}
+  const pos=cowXY(cow),cp=toPx(pos),ang=flipAng(pos.ang);
+  const vx=pt.x-drag.startPt.x,vy=pt.y-drag.startPt.y;
+  const disp=Math.hypot(vx,vy);
+  drag.proj=(vx*Math.cos(ang)+vy*Math.sin(ang))/view.p;
+  drag.perp=(-vx*Math.sin(ang)+vy*Math.cos(ang))/view.p;
+  if(drag.zone!=='mid'){
+    const axis=dragAxisPx(cow,drag.zone);
+    const a0=Math.atan2(drag.startPt.y-axis.y,drag.startPt.x-axis.x);
+    const a1=Math.atan2(pt.y-axis.y,pt.x-axis.x);
+    drag.angleChange=normAngle(a1-a0);
+  }else drag.angleChange=0;
+  if(disp<8){drag.mode=null;}
+  else if(!drag.mode){
+    if(drag.zone==='mid'){if(drag.proj>0.08)drag.mode='forward';}
+    else if(drag.proj>=0.22&&drag.proj>=Math.abs(drag.angleChange)*0.9)drag.mode='forward';
+    else if(Math.abs(drag.angleChange)>=0.10)drag.mode='turn';
+  }
+  if(drag.mode==='turn'&&drag.proj>=0.45&&Math.abs(drag.angleChange)<0.15)drag.mode='forward';
+  else if(drag.mode==='forward'&&drag.zone!=='mid'&&Math.abs(drag.angleChange)>=0.5&&drag.proj<0.2)drag.mode='turn';
+  drag.ready=false;drag.action=null;drag.result=null;drag.illegal=false;
+  if(drag.mode==='forward'){
+    const a={cowId:cow.id,type:'forward'};
+    const r=applyAction(state,turn,a);
+    if(r){drag.action=a;drag.result=r;
+      drag.ready=drag.proj>=0.45&&Math.abs(drag.perp)<=0.55;}
+    else drag.illegal=drag.proj>=0.45;
+  }else if(drag.mode==='turn'){
+    const maxD=cow.strength===1?3:1;
+    drag.clampedAngle=Math.max(-maxD*Math.PI/3,Math.min(maxD*Math.PI/3,drag.angleChange));
+    const delta=Math.round(drag.clampedAngle/(Math.PI/3));
+    if(delta!==0){
+      const a={cowId:cow.id,type:drag.zone==='front'?'rotR':'rotF',delta};
+      const r=applyAction(state,turn,a);
+      if(r){drag.action=a;drag.result=r;drag.ready=true;}
+      else drag.illegal=true;
+    }
+  }
+  const msg=$('msg');
+  if(drag.ready&&drag.result&&drag.result.events.pushedId){
+    const vc=state.cows.find(c=>c.id===drag.result.events.pushedId);
+    msg.textContent='💪 '+cow.strength+' で '+vc.strength+' を押す！離して決定';
+  }else if(drag.ready)msg.textContent='✓ 離して決定';
+  else if(drag.illegal)msg.textContent='そこは動けない';
+  else if(drag.mode==='turn')
+    msg.textContent='↻ '+Math.round(drag.clampedAngle*180/Math.PI)+'°'+(cow.strength===1?'（力1は自由）':'');
+  else if(drag.mode==='forward')msg.textContent='前へ…';
+  else msg.textContent='前へ／前後をつかむ';
+  draw();
+}
+cv.addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!==drag.pointerId)return;
+  e.preventDefault();updateDrag(canvasPos(e));
+});
+function finishDrag(e,cancelled){
+  if(!drag||e.pointerId!==drag.pointerId)return;
+  const d=drag;drag=null;
+  if(!cancelled&&d.ready&&d.action&&myTurn()){
+    if(mode==='online')netSendAction(d.action);
+    else doAction(d.action,turn);
+    return;
+  }
+  if(!cancelled&&d.illegal){AudioSys.se('pushFail');toast('そこは動けない');}
+  refreshUI();
+}
+cv.addEventListener('pointerup',e=>finishDrag(e,false));
+cv.addEventListener('pointercancel',e=>finishDrag(e,true));
 /* タップ処理 */
 function canvasPos(e){
   const r=cv.getBoundingClientRect();
@@ -1006,11 +1300,38 @@ function canvasPos(e){
 }
 cv.addEventListener('pointerdown',e=>{
   e.preventDefault();AudioSys.resume();
-  if(!myTurn())return;
+  if(!myTurn()||drag||anim)return;
   const pt=canvasPos(e);
+  /* ゴースト中心のタップはプレビュー優先 */
+  if(selectedId&&!preview){
+    const ghosts=legalActions(state,turn).filter(a=>a.cowId===selectedId&&Math.abs(a.delta||1)<=1);
+    for(const a of ghosts){
+      const rc=a.result.state.cows.find(x=>x.id===selectedId);
+      const gp=toPx(cowXY(rc));
+      if(Math.hypot(gp.x-pt.x,gp.y-pt.y)<view.p*0.30){
+        preview={action:{cowId:a.cowId,type:a.type,delta:a.delta},result:a.result};
+        AudioSys.se('button');refreshUI();return;
+      }
+    }
+  }
+  /* 選択中の牛をつかんだらドラッグ開始 */
+  if(selectedId&&!preview){
+    const cow=state.cows.find(c=>c.id===selectedId);
+    if(cow&&cow.owner===turn){
+      const hit=cowHit(pt,cow);
+      if(hit){
+        const zone=hit.along>view.p*0.25?'front':hit.along<-view.p*0.25?'rear':'mid';
+        drag={pointerId:e.pointerId,cowId:cow.id,zone,startPt:pt,curPt:pt,
+          mode:null,proj:0,perp:0,angleChange:0,clampedAngle:0,
+          ready:false,action:null,result:null,illegal:false};
+        try{cv.setPointerCapture(e.pointerId);}catch(err){}
+        draw();return;
+      }
+    }
+  }
   /* ゴースト優先 */
   if(selectedId){
-    const ghosts=legalActions(state,turn).filter(a=>a.cowId===selectedId);
+    const ghosts=legalActions(state,turn).filter(a=>a.cowId===selectedId&&Math.abs(a.delta||1)<=1);
     let best=null,bestD=1e9;
     for(const a of ghosts){
       const rc=a.result.state.cows.find(x=>x.id===selectedId);
@@ -1065,6 +1386,7 @@ $('decideBtn').onclick=()=>{
 };
 $('rethinkBtn').onclick=()=>{preview=null;AudioSys.se('button');refreshUI();};
 $('undoBtn').onclick=()=>{
+  if(drag)return;
   const u=undoStack.pop();if(!u)return;
   const k=stateKey(state,turn,actionsLeft);
   if(historyCount.has(k))historyCount.set(k,Math.max(0,historyCount.get(k)-1));
@@ -1076,6 +1398,7 @@ $('endTurnBtn').onclick=()=>{
   endTurn();
 };
 $('homeBtn').onclick=()=>{
+  if(drag)return;
   gameGen++;busy=false;netWaiting=false;
   if(mode==='online')leaveRoom(true);
   mode=null;AudioSys.setScene('title');show('menu');
@@ -1114,9 +1437,9 @@ function updateOnlineUI(){
     const st=$('onlineStatus');
     if(!NET.joined)st.textContent='つないでいます…';
     else if(!NET.oppName)st.textContent=NET.authority?'相手を待っています…\nコードか招待リンクを送ってね':'部屋に入りました。\n相手を待っています…';
-    else if(!NET.started)st.textContent=NET.oppName+'さんが来ました！'+(NET.authority?'\n「はじめる」を押してね':'\nホストの開始を待っています…');
+    else if(!NET.started)st.textContent=NET.peerRuleVersion!==2?NET.oppName+'さんの更新待ち…\n版が違うと対戦できません':NET.oppName+'さんが来ました！'+(NET.authority?'\n「はじめる」を押してね':'\nホストの開始を待っています…');
     else st.textContent=NET.oppName+'さんと対戦中';
-    $('btnStartOnline').classList.toggle('hidden',!(NET.authority&&NET.oppName&&!NET.started));
+    $('btnStartOnline').classList.toggle('hidden',!(NET.authority&&NET.oppName&&NET.peerRuleVersion===2&&!NET.started));
   }
 }
 function connectRoom(code,role){
@@ -1158,7 +1481,7 @@ function openSocket(net){
       net.heartbeat=setInterval(()=>{if(alive()&&ws.readyState===1)
         try{ws.send(JSON.stringify({topic:'phoenix',event:'heartbeat',payload:{},ref:String(++net.ref)}))}catch(err){}},25000);
       net.retrack=setInterval(()=>{if(alive())trackPresence(net);},15000);
-      if(!net.authority)netSend({type:'hello',name:net.name});
+      if(!net.authority)netSend({type:'hello',name:net.name,ruleVersion:2});
       updateOnlineUI();
     }else if(m.event==='presence_state'||m.event==='presence_diff'){
       const src=m.event==='presence_state'?m.payload:(m.payload&&m.payload.joins)||{};
@@ -1196,7 +1519,7 @@ function onPeers(net){
   const opp=others.find(p=>p.role!==net.role);
   if(opp&&!net.oppName){
     net.oppName=cleanName(opp.name)||'相手';net.oppInstanceId=opp.instanceId;net.lastActivity=Date.now();
-    if(net.authority)netSend({type:'hello',name:net.name});
+    if(net.authority)netSend({type:'hello',name:net.name,ruleVersion:2});
     updateOnlineUI();
   }
   if(!opp&&net.oppName&&net.started)toast('相手が離れました');
@@ -1210,10 +1533,11 @@ function netSend(msg){
 }
 function netBroadcastState(lastAction){
   netSend({type:'state',seq:++NET.seq,state,turn,actionsLeft,turnCount,
-    gameOver,lastAction:lastAction||null,ruleVersion:1});
+    gameOver,lastAction:lastAction||null,ruleVersion:2});
 }
 function applyNetState(msg){
   if(msg.seq<=NET.lastSeq)return;
+  drag=null;
   netWaiting=false;
   NET.lastSeq=msg.seq;NET.lastActivity=Date.now();
   const before=state;
@@ -1242,11 +1566,14 @@ function onNetMessage(net,msg){
   if(msg.from&&!net.oppInstanceId&&msg.type==='hello')net.oppInstanceId=msg.from;
   net.lastActivity=Date.now();
   if(msg.type==='hello'){
+    net.peerRuleVersion=msg.ruleVersion;
+    if(msg.ruleVersion!==2){toast('相手の版が古いみたい。更新してね');updateOnlineUI();return;}
     if(!net.oppName){net.oppName=cleanName(msg.name)||'相手';updateOnlineUI();}
     if(net.authority&&net.started)netBroadcastState(null);
   }
   else if(msg.type==='start'){
     if(net.authority)return;
+    if(msg.ruleVersion!==2){toast('相手の版が古いみたい。更新してね');return;}
     net.started=true;net.lastSeq=-1;net.rematch=[false,false];gameGen++;netWaiting=false;
     net.oppName=cleanName(msg.hostName)||net.oppName;
     names[0]=net.oppName;names[1]=net.name;
@@ -1275,6 +1602,7 @@ function onNetMessage(net,msg){
   }
   else if(msg.type==='state'){
     if(net.authority)return;
+    if(msg.ruleVersion!==2)return;
     if(!net.started){net.started=true;show('gameScreen');AudioSys.setScene('battle');}
     applyNetState(msg);
   }
@@ -1300,7 +1628,7 @@ function startOnlineGame(rematch){
   show('gameScreen');AudioSys.setScene('battle');AudioSys.se('start');
   refreshUI();
   if(net.authority){
-    netSend({type:'start',hostName:net.name});
+    netSend({type:'start',hostName:net.name,ruleVersion:2});
     setTimeout(()=>netBroadcastState(null),150);
   }
 }
@@ -1345,7 +1673,7 @@ $('btnJoin').onclick=()=>{
   if(!/^\d{3}$/.test(code)){toast('3桁のコードを入れてね');return;}
   AudioSys.se('button');connectRoom(code,'guest');
 };
-$('btnStartOnline').onclick=()=>{AudioSys.se('button');startOnlineGame(false);};
+$('btnStartOnline').onclick=()=>{if(!NET||NET.peerRuleVersion!==2){toast('相手の更新待ち…');return;}AudioSys.se('button');startOnlineGame(false);};
 $('btnLeaveRoom').onclick=()=>{leaveRoom(false);updateOnlineUI();};
 $('btnShare').onclick=async()=>{
   if(!NET)return;
