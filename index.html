@@ -184,7 +184,8 @@ button{font-family:inherit;cursor:pointer;border:none}
     <div id="onlineWaitBox" class="hidden" style="display:flex;flex-direction:column;gap:12px;align-items:center">
       <div class="code3" id="roomCodeShow">---</div>
       <div id="onlineStatus" style="font-weight:700;white-space:pre-line;text-align:center"></div>
-      <button class="smallbtn" id="btnShare">招待リンクをコピー</button>
+      <button class="smallbtn" id="btnShareInvite" type="button" style="background:#c0392b;color:#fff8e8;border-color:#c0392b">📤 招待リンクを送る</button>
+      <button class="smallbtn" id="btnCopyInvite" type="button">🔗 招待リンクをコピー</button>
       <button class="bigbtn hidden" id="btnStartOnline">はじめる</button>
       <button class="smallbtn" id="btnLeaveRoom">部屋を出る</button>
     </div>
@@ -2231,9 +2232,21 @@ $('btnJoin').onclick=()=>{
 };
 $('btnStartOnline').onclick=()=>{if(!NET||NET.peerRuleVersion!==RULE_VERSION){toast('相手の更新待ち…');return;}AudioSys.se('button');startOnlineGame(false);};
 $('btnLeaveRoom').onclick=()=>{leaveRoom(false);updateOnlineUI();};
-$('btnShare').onclick=async()=>{
+let shareBusy=false;
+$('btnShareInvite').onclick=()=>{
+  if(shareBusy||!NET||!/^\d{3}$/.test(String(NET.code||'')))return;
+  const host=NET.authority?NET.name:(NET.oppName||(inviteParams&&inviteParams.host)||'');
+  const url=location.origin+location.pathname+'?room='+NET.code+'&host='+encodeURIComponent(host);
+  const data={title:'MOU-MOU',text:(host?host+'さんの部屋':'MOU-MOUの部屋')+'（コード '+NET.code+'）で対戦しよう！',url};
+  if(navigator.share&&(!navigator.canShare||navigator.canShare(data))){
+    shareBusy=true;
+    navigator.share(data).then(()=>{shareBusy=false},e=>{shareBusy=false;if(!e||e.name!=='AbortError')$('btnCopyInvite').click()});
+  }else $('btnCopyInvite').click();
+};
+$('btnCopyInvite').onclick=async()=>{
   if(!NET)return;
-  const url=location.origin+location.pathname+'?room='+NET.code+'&host='+encodeURIComponent(NET.name);
+  const host=NET.authority?NET.name:(NET.oppName||(inviteParams&&inviteParams.host)||'');
+  const url=location.origin+location.pathname+'?room='+NET.code+'&host='+encodeURIComponent(host);
   try{await navigator.clipboard.writeText(url);toast('招待リンクをコピーしたよ');}
   catch(e){toast(url,4000);}
 };
