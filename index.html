@@ -85,6 +85,33 @@ button{font-family:inherit;cursor:pointer;border:none}
 #controls.result .resultbtn{flex:0 1 auto;min-width:0}
 @media (max-width:360px){.resultbtn{font-size:17px;padding:8px 14px}.resultbtn.primary{min-width:0}}
 #controls.result.showButtons .resultbtn{visibility:visible;opacity:1;transition:opacity .25s ease}
+/* 配置フェーズ: トレイはcontrols内、ボタンはbarBottom内。新規の行を足さず盤寸法不変 */
+.traybtn{width:84px;height:60px;flex:none;border-radius:16px;background:#fff8e8;border:2px solid #b08a5a;
+ font-size:15px;font-weight:900;color:#5a3c23;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;line-height:1.15;padding:2px}
+.traybtn .tnum{width:26px;height:26px;border-radius:50%;background:#fff;border:2px solid #5a3c23;
+ display:flex;align-items:center;justify-content:center;font-size:16px}
+.traybtn.red .tnum{border-color:#96242e}.traybtn.blue .tnum{border-color:#1a3c58}
+.traybtn.placed{opacity:.45;border-style:dashed}
+.traybtn.sel{border:3px solid #ffd94d;box-shadow:0 0 0 2px #4a2f1d;opacity:1}
+#controls.setup .pips,#controls.setup .spacer,#controls.setup .ctlbtn{display:none}
+#controls:not(.setup) .traybtn{display:none}
+.setupbtn{min-height:44px;border-radius:23px;padding:6px 16px;font-size:17px;font-weight:800;
+ background:#fff8e8;color:#5a3c23;border:2px solid #b08a5a;white-space:nowrap;flex:none}
+.setupbtn.primary{background:#cd3e48;color:#fffaf0;border:none;box-shadow:0 4px 0 #96242e;padding:6px 26px}
+.setupbtn.primary.blue{background:#2b5c80;box-shadow:0 4px 0 #1a3c58}
+.setupbtn:disabled{opacity:.4}
+.setupbtn.warn{outline:3px solid #ff8c2e;outline-offset:1px}
+#barBottom:not(.setupMode) .setupbtn{display:none}
+#barBottom.setupMode .who,#barBottom.setupMode .heads,#barBottom.setupMode .funpill,#barBottom.setupMode .lamp,#barBottom.setupMode .dot,#barBottom.setupMode .spacer{display:none}
+#barBottom.setupMode{justify-content:center;gap:8px}
+@media (max-width:430px){.traybtn{width:76px}.setupbtn{font-size:16px;padding:6px 12px}.setupbtn.primary{padding:6px 20px}}
+@media (max-width:360px){.traybtn{width:68px;height:56px}.setupbtn{font-size:15px;padding:6px 9px}}
+@media (orientation:landscape) and (max-height:500px){
+ #controls.setup{flex-wrap:wrap}.traybtn{width:84px;height:56px}
+ #barBottom.setupMode{flex-wrap:wrap;height:auto;min-height:46px}
+}
+#passOverlay.opaque{background:#eed9b4}
+#passSub{font-size:18px;font-weight:800;color:#82603c;margin-top:6px}
 #controls.result.showButtons .resultbtn:disabled{opacity:.45}
 @media (prefers-reduced-motion:reduce){#resultPill.show{transition:opacity .15s ease;transform:translate(-50%,calc(-50% + var(--pill-y,0px)))}}
 /* 盤サイズ不変: 説明文・ボタン列の高さを固定し、折り返しで盤エリアを縮めない */
@@ -243,6 +270,9 @@ button{font-family:inherit;cursor:pointer;border:none}
         <div class="dot" id="dotBottom"></div><div class="who" id="nameBottom">あなた</div>
         <div class="heads" id="headsBottom"></div><div class="funpill" id="funBottom">+1</div><div class="spacer"></div>
         <div class="lamp" id="lampBottom"></div>
+        <button class="setupbtn" id="setupOmakase">おまかせ</button>
+        <button class="setupbtn" id="setupUndo">↩ やり直し</button>
+        <button class="setupbtn primary" id="setupDecide">決定</button>
       </div>
       <div id="controls">
         <div class="pips"><div class="pip" id="pip1"></div><div class="pip" id="pip2"></div></div>
@@ -251,6 +281,10 @@ button{font-family:inherit;cursor:pointer;border:none}
         <button class="ctlbtn hidden" id="rethinkBtn">考え直し</button>
         <button class="ctlbtn primary hidden" id="decideBtn">決定</button>
         <button class="ctlbtn primary hidden" id="endTurnBtn">手番終了</button>
+        <button class="traybtn" data-tray="1"><span>🐄</span><span class="tnum">1</span></button>
+        <button class="traybtn" data-tray="2"><span>🐄</span><span class="tnum">2</span></button>
+        <button class="traybtn" data-tray="3"><span>🐄</span><span class="tnum">3</span></button>
+        <button class="traybtn" data-tray="4"><span>🐄</span><span class="tnum">4</span></button>
         <button class="resultbtn primary hidden" id="rematchBtn">もう一度</button>
         <button class="resultbtn hidden" id="resultHomeBtn">タイトルへ</button>
       </div>
@@ -263,6 +297,7 @@ button{font-family:inherit;cursor:pointer;border:none}
   <h2>あそびかた</h2>
   <div class="helpgrid">
     <div class="ic">🌿</div><div>相手の牧草地帯（草の場所）に、自分の牛<b>全員の頭</b>（角・鼻の側）を入れたら勝ち。背中の数字が力。</div>
+    <div class="ic">🐮</div><div>はじめに<b>配置</b>。自分の草地の中なら牛を自由に置ける（ドラッグ／タップ）。面倒なら<b>おまかせ→決定</b>ですぐ開始。相手の配置は開始まで見えない。</div>
     <div class="ic">🐄</div><div>1手で<b>2回</b>動ける。牛をタップして選び、<b>前へドラッグ</b>で前進。</div>
     <div class="ic">⬆️</div><div><b>前後をつかんで振る</b>と反対側を軸にターン（60°）。<b>力1だけ好きな向きまで</b>一気に回れる（途中に牛がいると回れない）。同じ牛を2回動かしてもよい。</div>
     <div class="ic">💪</div><div>前進で相手に当たると押せる。<b>正面・真後ろだけまっすぐ</b>、それ以外は<b>前か後ろを軸に必ず相手が回る</b>。力は1〜4。</div>
@@ -278,6 +313,7 @@ button{font-family:inherit;cursor:pointer;border:none}
 <div id="passOverlay" class="overlay hidden"><div class="panel">
   <div style="font-size:72px" id="passIcon">🐄</div>
   <div class="winbig" id="passTitle" style="font-size:34px">赤の番</div>
+  <div id="passSub"></div>
   <p style="text-align:center"><button class="bigbtn" id="passOk">タップして開始</button></p>
 </div></div>
 
@@ -532,6 +568,180 @@ function cpuChooseTurn(state,player,level,historyKeys){
   }
   return best||scored[0].c;
 }
+
+/* ===== 初期配置（純粋関数） =====
+   配置 = [{strength,rear:{q,r},dir}×4]。前脚・後脚とも自草地9穴内、重なりなし。 */
+function defaultPlacement(owner){
+  return initialState().cows.filter(c=>c.owner===owner)
+    .map(c=>({strength:c.strength,rear:{q:c.rear.q,r:c.rear.r},dir:c.dir}))
+    .sort((a,b)=>a.strength-b.strength);
+}
+function placementFront(pl){const d=DIRS[pl.dir];return{q:pl.rear.q+d.q,r:pl.rear.r+d.r};}
+function validatePlacement(owner,list){
+  if(owner!==0&&owner!==1)return false;
+  if(!Array.isArray(list)||list.length!==4)return false;
+  const strengths=new Set(),used=new Set();
+  for(const pl of list){
+    if(!pl||![1,2,3,4].includes(pl.strength)||strengths.has(pl.strength))return false;
+    strengths.add(pl.strength);
+    if(!Number.isInteger(pl.dir)||pl.dir<0||pl.dir>5)return false;
+    if(!pl.rear||!Number.isInteger(pl.rear.q)||!Number.isInteger(pl.rear.r))return false;
+    const f=placementFront(pl);
+    for(const h of[pl.rear,f]){
+      const k=key(h.q,h.r);
+      if(!PASTURE_SET[owner].has(k)||used.has(k))return false;
+      used.add(k);
+    }
+  }
+  return strengths.size===4&&used.size===8;
+}
+/* 部分配置（placed: 配置済み配列）から残りの牛を置き切れるか。
+   力は配置可否に影響しないので、残り穴をドミノで埋められるかだけ見る。 */
+function placementCanComplete(owner,placed){
+  if(owner!==0&&owner!==1)return false;
+  if(!Array.isArray(placed)||placed.length>4)return false;
+  const used=new Set(),strengths=new Set();
+  for(const pl of placed){
+    if(!pl||![1,2,3,4].includes(pl.strength)||strengths.has(pl.strength))return false;
+    strengths.add(pl.strength);
+    if(!Number.isInteger(pl.dir)||pl.dir<0||pl.dir>5||!pl.rear)return false;
+    const f=placementFront(pl);
+    for(const h of[pl.rear,f]){
+      const k=key(h.q,h.r);
+      if(!PASTURE_SET[owner].has(k)||used.has(k))return false;
+      used.add(k);
+    }
+  }
+  const rest=PASTURE[owner].filter(([q,r])=>!used.has(key(q,r)));
+  const need=4-placed.length;
+  if(rest.length!==need*2+1)return false;
+  const restSet=new Set(rest.map(([q,r])=>key(q,r)));
+  function tile(cells,left){
+    if(left===0)return true;
+    if(cells.size<left*2)return false;
+    const first=cells.values().next().value;
+    const[q,r]=first.split(',').map(Number);
+    /* firstを空き穴として残す選択肢は全体で1回だけ: ここでは置く場合のみ探索し、
+       空き穴の選択は呼び出し側で全候補を試す */
+    for(const d of DIRS){
+      const k2=key(q+d.q,r+d.r);
+      if(!cells.has(k2))continue;
+      const next=new Set(cells);next.delete(first);next.delete(k2);
+      if(tile(next,left-1))return true;
+    }
+    return false;
+  }
+  for(const hole of rest){
+    const cells=new Set(restSet);cells.delete(key(hole[0],hole[1]));
+    if(tile(cells,need))return true;
+  }
+  return false;
+}
+function placementKey(list){
+  return list.slice().sort((a,b)=>a.strength-b.strength)
+    .map(pl=>pl.strength+':'+pl.rear.q+','+pl.rear.r+','+pl.dir).join('|');
+}
+function stateFromPlacements(redList,blueList){
+  const cows=[];
+  for(const[owner,list]of[[0,redList],[1,blueList]])
+    for(const pl of list)cows.push({id:(owner===0?'r':'b')+pl.strength,owner,
+      strength:pl.strength,rear:{q:pl.rear.q,r:pl.rear.r},dir:pl.dir});
+  return{cows};
+}
+/* 全合法配置の列挙（ドミノ敷き詰め×力割り当て）。CPU配置生成用。 */
+function enumeratePlacements(owner){
+  const holes=PASTURE[owner];
+  const tilings=[];
+  function rec(cells,chosen,skipped){
+    if(chosen.length===4){tilings.push(chosen.slice());return;}
+    if(!cells.size)return;
+    const first=cells.values().next().value;
+    const[q,r]=first.split(',').map(Number);
+    if(!skipped){const next=new Set(cells);next.delete(first);rec(next,chosen,true);}
+    for(const d of DIRS){
+      const k2=key(q+d.q,r+d.r);
+      if(!cells.has(k2))continue;
+      const next=new Set(cells);next.delete(first);next.delete(k2);
+      chosen.push({rear:{q,r},dir:DIRS.indexOf(d)});
+      rec(next,chosen,skipped);chosen.pop();
+    }
+  }
+  rec(new Set(holes.map(([q,r])=>key(q,r))),[],false);
+  const out=[];
+  const perms=[];
+  (function perm(a,rest){if(!rest.length){perms.push(a.slice());return;}
+    rest.forEach((v,i)=>{a.push(v);perm(a,rest.filter((_,j)=>j!==i));a.pop();});})([],[1,2,3,4]);
+  for(const t of tilings)for(const pm of perms)
+    for(let flip=0;flip<16;flip++)
+      out.push(t.map((d,i)=>{
+        const f={q:d.rear.q+DIRS[d.dir].q,r:d.rear.r+DIRS[d.dir].r};
+        return flip>>i&1
+          ?{strength:pm[i],rear:f,dir:(d.dir+3)%6}
+          :{strength:pm[i],rear:{...d.rear},dir:d.dir};
+      }));
+  return out;
+}
+function placementScore(owner,list){
+  /* 相手方向: 赤(下)は北寄り dir5,0,1 / 青(上)は南寄り dir2,3,4 */
+  const fwd=owner===0?[5,0,1]:[2,3,4];
+  const st=stateFromPlacements(owner===0?list:defaultPlacement(0),
+                               owner===1?list:defaultPlacement(1));
+  let score=evaluate(st,owner)*0.05;
+  /* 機動力の近似（前進先が空き/押せる＋転換先が空き）: 全列挙採点を軽くする */
+  let mobility=0;
+  const occAll=occupancy(st);
+  for(const cow of st.cows){
+    if(cow.owner!==owner)continue;
+    const f=frontOf(cow),d=DIRS[cow.dir];
+    const dest={q:f.q+d.q,r:f.r+d.r};
+    if(inBoard(dest.q,dest.r)){
+      const hit=occAll.get(key(dest.q,dest.r));
+      if(!hit||(hit.owner!==owner&&canPush(st,cow,hit,cow.dir)))mobility++;
+    }
+    for(const delta of[1,-1]){
+      const nd=DIRS[(cow.dir+delta+6)%6];
+      const rotR={q:cow.rear.q+nd.q,r:cow.rear.r+nd.r};
+      const rotF={q:f.q-nd.q,r:f.r-nd.r};
+      for(const h of[rotR,rotF])
+        if(inBoard(h.q,h.r)&&!occAll.has(key(h.q,h.r)))mobility++;
+    }
+  }
+  score+=mobility*6;
+  for(const pl of list){
+    if(fwd.includes(pl.dir))score+=pl.strength*4;      /* 強い牛ほど前向き */
+    else score-=pl.strength*7;                          /* 背を向ける強い牛は減点 */
+    const f=placementFront(pl);
+    const adv=owner===0?-f.r-0.5*f.q:f.r+0.5*f.q;       /* 頭の前進度 */
+    score+=adv*pl.strength*2;
+    /* 強い牛の前が自軍で塞がれていないか */
+    const d=DIRS[pl.dir],ahead={q:f.q+d.q,r:f.r+d.r};
+    const occ=occupancy(st);
+    const blocker=occ.get(key(ahead.q,ahead.r));
+    if(blocker&&blocker.owner===owner)score-=pl.strength*5;
+    if(!inBoard(ahead.q,ahead.r))score-=pl.strength*6;
+  }
+  return score;
+}
+let lastCpuPlacementKey='';
+const cpuPlacementCache={};
+function cpuPlacement(owner,level,rand){
+  rand=rand||Math.random;
+  if(!cpuPlacementCache[owner])
+    cpuPlacementCache[owner]=enumeratePlacements(owner)
+      .map(list=>({list,score:placementScore(owner,list)}))
+      .sort((a,b)=>b.score-a.score);
+  const all=cpuPlacementCache[owner];
+  const frac=level===1?0.7:level===3?0.05:0.25;
+  let pool=all.slice(0,Math.max(8,Math.floor(all.length*frac)));
+  const fresh=pool.filter(x=>placementKey(x.list)!==lastCpuPlacementKey);
+  if(fresh.length)pool=fresh;
+  /* 上位ほど選ばれやすい重み付きランダム */
+  let total=0;const weights=pool.map((x,i)=>{const w=1/(1+i*0.02);total+=w;return w;});
+  let t=rand()*total,pick=pool[pool.length-1];
+  for(let i=0;i<pool.length;i++){t-=weights[i];if(t<=0){pick=pool[i];break;}}
+  lastCpuPlacementKey=placementKey(pick.list);
+  return pick.list.map(pl=>({strength:pl.strength,rear:{...pl.rear},dir:pl.dir}));
+}
 /*LOGIC-END*/
 </script>
 <script>
@@ -541,6 +751,7 @@ const AudioSys=(()=>{
   let on=store.get('mouMouAudioOn')!=='0';
   let scene=null,intensity=0,pendingIntensity=0,prevIntensity=0,intensityChangeBar=-1,step=0,nextTime=0,timer=null,loopCount=0,lastMoo=0;
   let funMine=false,funTheirs=false,pendFunMine=false,pendFunTheirs=false,bpm=112,targetBpm=112,lastFunSting=0;
+  let setupWaiting=false,setupIdleSince=0,lastSetupSe={};
   const mf=m=>440*Math.pow(2,(m-69)/12);
   const NOTE={E2:40,G2:43,A2:45,B2:47,C3:48,D3:50,E3:52,F3:53,Fs3:54,G3:55,A3:57,B3:59,C4:60,D4:62,E4:64,F4:65,G4:67,A4:69,B4:71,C5:72,D5:74,E5:76,G5:79};
   function ensure(){
@@ -563,7 +774,7 @@ const AudioSys=(()=>{
     if(ctx.state!=='running')ctx.resume().catch(()=>{});
     const o=ctx.createOscillator(),g=ctx.createGain();g.gain.value=0.0001;
     o.connect(g);g.connect(master);o.start();o.stop(ctx.currentTime+0.02);
-    if((scene==='title'||scene==='battle')&&on)startScheduler();
+    if((scene==='title'||scene==='battle'||scene==='setup')&&on)startScheduler();
   }
   function env(g,t,peak,a,dec,sustain){
     g.gain.setValueAtTime(0.0001,t);
@@ -652,12 +863,18 @@ const AudioSys=(()=>{
     o.start(t);o.stop(t+dur+0.05);
     noise(t,dur,0.015,'bandpass',700,0.8,bus);
   }
+  function bgmBase(){
+    if(scene==='setup')return setupWaiting?0.52:0.62;
+    if(scene==='battle')return (funMine||funTheirs)?0.82:0.9;
+    if(scene==='title')return 0.9;
+    return 0;
+  }
   function duck(){
     if(!ctx||scene==='ended')return;const t=ctx.currentTime;
     bgmBus.gain.cancelScheduledValues(t);
     bgmBus.gain.setValueAtTime(bgmBus.gain.value,t);
-    bgmBus.gain.linearRampToValueAtTime(0.63,t+0.08);
-    bgmBus.gain.linearRampToValueAtTime((funMine||funTheirs)?0.82:0.9,t+0.8);
+    bgmBus.gain.linearRampToValueAtTime(bgmBase()*0.7,t+0.08);
+    bgmBus.gain.linearRampToValueAtTime(bgmBase(),t+0.8);
   }
   /* --- BGM スケジューラ --- */
   const TITLE_CHORDS=['G','C','G','D7','Em','C','GD7','G'];
@@ -691,6 +908,14 @@ const AudioSys=(()=>{
         if(bar%8>=4&&(pos===1||pos===4))noise(t,0.2,0.018,'highpass',3500,0.7,bgmBus);
       }
       if(bar%8===7&&(pos===4||pos===5))hoofBgm(t,0.04);
+    }else if(scene==='setup'){
+      /* 配置: テンポ88・和声Em-C-G-D・薄く。リード/蹄/ハットなし */
+      const ch=BATTLE_CHORDS[bar%4];
+      if(pos===0)bass(NOTE[BASSN[ch][0]],t,0.10);
+      if(pos===3)bass(NOTE[BASSN[ch][1]],t,0.085);
+      const pk={0:0.055,2:0.04,3:0.05,5:0.04}[pos];
+      if(pk)pluck(NOTE[ARP[ch][pos]],t,pk);
+      if(bar%8>=4&&(pos===1||pos===4))pluck(NOTE[ARP[ch][pos]],t,0.03);
     }else if(scene==='battle'){
       const eighth=60/bpm/2,ch=BATTLE_CHORDS[bar%4];const fun=funMine||funTheirs;const inten=fun?3:intensity;
       /* 段階制: 0通常 / 1ベース追加 / 2リード控えめ / 3ふんばり。上がった直後1小節は新規レイヤー75% */
@@ -733,7 +958,7 @@ const AudioSys=(()=>{
     timer=setInterval(()=>{
       if(!ctx||ctx.state!=='running'){stopScheduler();return;}
       if(nextTime<ctx.currentTime-0.25){nextTime=ctx.currentTime+0.08;step=step-(step%24);}
-      const eighth=scene==='title'?60/88/2:60/bpm/2;
+      const eighth=(scene==='title'||scene==='setup')?60/88/2:60/bpm/2;
       while(nextTime<ctx.currentTime+0.12){
         if(scene==='battle'&&step%6===0){if(pendingIntensity!==intensity){prevIntensity=intensity;intensity=pendingIntensity;intensityChangeBar=step/6;}
           funMine=pendFunMine;funTheirs=pendFunTheirs;
@@ -741,6 +966,10 @@ const AudioSys=(()=>{
           if(bgmBus)bgmBus.gain.setTargetAtTime((funMine||funTheirs)?0.82:0.9,ctx.currentTime,0.2);}
         if(scene==='battle')bpm+=Math.max(-0.7,Math.min(0.7,targetBpm-bpm));
         if(scene==='title'&&step>0&&step%48===0)loopCount++;
+        if(scene==='setup'&&step%6===0&&bgmBus){
+          const idle=setupIdleSince&&performance.now()-setupIdleSince>60000;
+          bgmBus.gain.setTargetAtTime(idle?0.50:bgmBase(),ctx.currentTime,0.5);
+        }
         scheduleStep(step,nextTime);
         step++;nextTime+=eighth;
       }
@@ -794,14 +1023,23 @@ const AudioSys=(()=>{
   }
   function setScene(s){
     cancelResult();
+    const prevScene=scene;
     scene=s;stopScheduler();
     funMine=funTheirs=pendFunMine=pendFunTheirs=false;bpm=targetBpm=112;
+    if(s==='setup'){setupWaiting=false;setupIdleSince=performance.now();}
     if(ctx&&bgmBus){const t=ctx.currentTime;
       bgmBus.gain.cancelScheduledValues(t);
       bgmBus.gain.setValueAtTime(bgmBus.gain.value,t);
-      bgmBus.gain.linearRampToValueAtTime((s==='title'||s==='battle')?0.9:0,t+0.25);}
-    if(s&&(s==='title'||s==='battle')){intensity=0;pendingIntensity=0;prevIntensity=0;intensityChangeBar=-1;if(on)startScheduler();}
+      bgmBus.gain.linearRampToValueAtTime(bgmBase(),t+(s==='setup'?0.6:0.25));}
+    if(s&&(s==='title'||s==='battle'||s==='setup')){intensity=0;pendingIntensity=0;prevIntensity=0;intensityChangeBar=-1;if(on)startScheduler();}
   }
+  function setSetupWaiting(w){
+    setupWaiting=!!w;
+    if(ctx&&bgmBus&&scene==='setup')
+      bgmBus.gain.setTargetAtTime(bgmBase(),ctx.currentTime,0.4);
+  }
+  function setupActivity(){setupIdleSince=performance.now();
+    if(ctx&&bgmBus&&scene==='setup')bgmBus.gain.setTargetAtTime(bgmBase(),ctx.currentTime,0.15);}
   function setFunbari(mine,theirs){pendFunMine=!!mine;pendFunTheirs=!!theirs;
     if(!timer){funMine=pendFunMine;funTheirs=pendFunTheirs;targetBpm=(funMine||funTheirs)?(funMine?120:116):112;bpm=targetBpm;}}
   function setIntensity(n){pendingIntensity=Math.max(0,Math.min(3,n));}
@@ -862,6 +1100,20 @@ const AudioSys=(()=>{
     }
     else if(name==='funbariOff'){[74,71,67].forEach((m,i)=>wood(m,t+i*0.1,0.05));
       noise(t,0.3,0.014,'highpass',3500,0.7);}
+    else if(name==='setupSelect'){wood([0,74,72,71,69][str],t,[0,0.07,0.075,0.08,0.085][str]);hoof(t,0.02,str);}
+    else if(name==='setupPlace'){hoof(t,0.06,str);wood([0,74,72,71,69][str],t,[0,0.075,0.08,0.085,0.09][str]);
+      noise(t,0.18,0.012,'highpass',3500,0.7);}
+    else if(name==='setupRotate'){noise(t,0.12,0.03,'bandpass',600,1.5,seBus,1100);
+      wood(opt.dir>0?71:67,t,0.045);}
+    else if(name==='setupFail'){hoof(t,0.07,2);wood(57,t,0.045);wood(55,t+0.09,0.045);}
+    else if(name==='setupOmakase'){[64,67,71,74].forEach((m,i)=>pluck(m,t+i*0.07,0.05,seBus));
+      hoof(t,0.05,2);noise(t,0.2,0.012,'highpass',3500,0.7);}
+    else if(name==='setupDecide'){duck();
+      wood(71,t,0.07);wood(74,t+0.11,0.08);
+      [52,55,59,64].forEach((m,i)=>pluck(m,t+0.11+i*0.012,0.04,seBus));
+      hoof(t+0.11,0.06,3);}
+    else if(name==='setupOppReady'){wood(74,t,0.06);}
+    else if(name==='setupOppLeft'){[74,71,67].forEach((m,i)=>wood(m,t+i*0.1,0.045));}
     else if(name==='button'){wood(74,t,0.05);}
   }
   function toggle(){
@@ -877,8 +1129,8 @@ const AudioSys=(()=>{
     if(document.hidden){stopScheduler();cancelResult();if(ctx&&ctx.state==='running')ctx.suspend().catch(()=>{});}
   });
   window.addEventListener('pagehide',()=>{stopScheduler();cancelResult();});
-  return{unlock,setScene,setIntensity,setFunbari,se,result,cancelResult,toggle,isOn:()=>on,
-    resume(){if(ctx&&ctx.state!=='running')ctx.resume().then(()=>{if((scene==='title'||scene==='battle')&&on)startScheduler();}).catch(()=>{});}};
+  return{unlock,setScene,setIntensity,setFunbari,setSetupWaiting,setupActivity,se,result,cancelResult,toggle,isOn:()=>on,
+    resume(){if(ctx&&ctx.state!=='running')ctx.resume().then(()=>{if((scene==='title'||scene==='battle'||scene==='setup')&&on)startScheduler();}).catch(()=>{});}};
 })();
 </script>
 <script>
@@ -889,12 +1141,15 @@ let mode=null; // 'cpu'|'online'|'2p'
 let cpuLevel=2,humanPlayer=0; // cpu戦で人間側
 let state=initialState(),turn=0,actionsLeft=2,gameOver=false,turnCount=1;
 let selectedId=null,preview=null; // preview:{action,result}
-const RULE_VERSION=5;
+const RULE_VERSION=6; /* 配置フェーズ追加 */
 let drag=null; // ドラッグ操作中 {pointerId,cowId,zone,mode,ready,action,result,...}
 let undoStack=[];let historyCount=new Map();
 let anim=null; // {from:Map id->{x,y,ang},to:...,t0,dur}
 let names=['赤','青'];
 let busy=false,gameGen=0,netWaiting=false;
+let phase='battle'; /* 'setup'|'battle' */
+let setup=null,setupDrag=null,passCallback=null;
+let lastPlacements=[null,null],setupResults=[null,null];
 let victory=null,frameRaf=0;const victoryPointers=new Set();
 function reducedMotion(){try{return matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){return false;}}
 function scheduleFrame(){
@@ -909,7 +1164,7 @@ function toast(msg,ms){const t=$('toast');t.textContent=msg;t.classList.remove('
 function show(id){['gate','menu','cpuMenu','onlineMenu','gameScreen'].forEach(s=>$(s).classList.toggle('hidden',s!==id));
   if(id==='gameScreen'){layoutSide();resize();fitMsgCache='';fitMsg();}}
 function myTurn(){
-  if(gameOver||busy||netWaiting||actionsLeft<=0)return false;
+  if(phase!=='battle'||gameOver||busy||netWaiting||actionsLeft<=0)return false;
   if(mode==='cpu')return turn===humanPlayer;
   if(mode==='online')return NET&&NET.started&&turn===NET.myIndex;
   return true;
@@ -919,7 +1174,15 @@ function cowXY(cow){
   const a=hexXY(cow.rear.q,cow.rear.r),f=frontOf(cow),b=hexXY(f.q,f.r);
   return{x:(a.x+b.x)/2,y:(a.y+b.y)/2,ang:Math.atan2(b.y-a.y,b.x-a.x)};
 }
-function flipView(){return (mode==='cpu'&&humanPlayer===1)||(mode==='online'&&NET&&NET.myIndex===1);}
+function setupViewPlayer(){
+  if(mode==='cpu')return humanPlayer;
+  if(mode==='online'&&NET)return NET.myIndex;
+  return setup?setup.player:0;
+}
+function flipView(){
+  if(phase==='setup')return setupViewPlayer()===1;
+  return (mode==='cpu'&&humanPlayer===1)||(mode==='online'&&NET&&NET.myIndex===1);
+}
 function toPx(pt){const s=flipView()?-1:1;
   return{x:view.cx+s*pt.x*view.p,y:view.cy+s*pt.y*view.p};}
 function flipAng(a){return flipView()?a+Math.PI:a;}
@@ -1358,6 +1621,7 @@ function draw(){
     c.drawImage(boardLayer(),0,0,view.w,view.h);c.restore();}
   else c.drawImage(boardLayer(),0,0,view.w,view.h);
   const ds=displayState();
+  if(phase==='setup'&&setup)drawSetupUnder(c);
   /* 行き先マーカー（選択中・プレビュー前）: フルゴーストは出さず混雑を避ける */
   if(myTurn()&&selectedId&&!preview&&!drag){
     const ghosts=legalActions(state,turn,actionsLeft).filter(a=>a.cowId===selectedId);
@@ -1478,6 +1742,12 @@ function draw(){
       }
     }
     let px=toPx(pos),ang=flipAng(pos.ang);
+    if(phase==='setup'&&setupDrag&&setupDrag.moved&&cow.strength===setupDrag.strength&&cow.owner===setup.player){
+      if(setupDrag.ghost){
+        const gp=cowXY({rear:setupDrag.ghost.rear,dir:setupDrag.ghost.dir});
+        px=toPx(gp);ang=flipAng(gp.ang);
+      }else px={x:setupDrag.curPt.x,y:setupDrag.curPt.y};
+    }
     if(drag&&cow.id===drag.cowId&&drag.mode){
       if(drag.mode==='forward'||drag.mode==='backward'){
         const t=drag.mode==='forward'
@@ -1496,11 +1766,12 @@ function draw(){
     const f=frontOf(cow);
     const pose=victoryPose(cow,px,ang,now);
     drawCow(c,cow,pose.px.x,pose.px.y,pose.ang,view.p,Object.assign({
-      selected:cow.id===selectedId&&!preview,
+      selected:phase==='setup'?(setup&&setup.selected===cow.strength&&cow.owner===setup.player):(cow.id===selectedId&&!preview),
       handles:cow.id===selectedId&&!preview&&myTurn(),
-      inPasture:PASTURE_SET[1-cow.owner].has(key(f.q,f.r)),
-      funbari:!gameOver&&funbariOf(ds)[cow.owner]},pose.opt));
+      inPasture:phase!=='setup'&&PASTURE_SET[1-cow.owner].has(key(f.q,f.r)),
+      funbari:phase!=='setup'&&!gameOver&&funbariOf(ds)[cow.owner]},pose.opt));
   }
+  if(phase==='setup'&&setup)drawSetupOver(c);
   { /* ブロック✕バッジは牛の上層に */
     const seenB=new Set();
     for(const bp of blockedBadges){
@@ -1524,13 +1795,19 @@ function headsHTML(n){let s='';for(let i=0;i<4;i++)s+='<span class="'+(i<n?'on':
 function refreshUI(){
   /* 上=相手側（青）、下=手前（赤）。オンライン/CPU後手では自分を下に */
   let bottom=0,top=1;
-  if(mode==='cpu'&&humanPlayer===1){bottom=1;top=0;}
-  if(mode==='online'&&NET){bottom=NET.myIndex;top=1-bottom;}
+  if(phase==='setup'){bottom=setupViewPlayer();top=1-bottom;}
+  else if(mode==='cpu'&&humanPlayer===1){bottom=1;top=0;}
+  else if(mode==='online'&&NET){bottom=NET.myIndex;top=1-bottom;}
   $('nameTop').textContent=names[top];$('nameBottom').textContent=names[bottom];
   $('dotTop').className='dot '+(top===0?'red':'blue');
   $('dotBottom').className='dot '+(bottom===0?'red':'blue');
-  $('headsTop').innerHTML=headsHTML(headsInPasture(state,top));
-  $('headsBottom').innerHTML=headsHTML(headsInPasture(state,bottom));
+  if(phase==='setup'&&setup){
+    $('headsTop').innerHTML=headsHTML(setup.oppReady?4:0);
+    $('headsBottom').innerHTML=headsHTML(setupPlacedList().length);
+  }else{
+    $('headsTop').innerHTML=headsHTML(headsInPasture(state,top));
+    $('headsBottom').innerHTML=headsHTML(headsInPasture(state,bottom));
+  }
   const fb=funbariOf(state);
   $('funTop').className='funpill'+(!gameOver&&fb[top]?' on':'');
   $('funBottom').className='funpill'+(!gameOver&&fb[bottom]?' on':'');
@@ -1539,6 +1816,9 @@ function refreshUI(){
   const warnBack=(preview&&preview.action.type==='backward')||(drag&&drag.mode==='backward');
   $('pip1').className='pip'+(actionsLeft>=1?' on':'')+(warnBack?' warn':'');
   $('pip2').className='pip'+(actionsLeft>=2?' on':'')+(warnBack?' warn':'');
+  $('controls').classList.toggle('setup',phase==='setup');
+  $('barBottom').classList.toggle('setupMode',phase==='setup');
+  if(phase==='setup'&&setup){refreshSetupUI();draw();return;}
   const mine=myTurn();
   $('decideBtn').classList.toggle('hidden',!(mine&&preview));
   $('rethinkBtn').classList.toggle('hidden',!(mine&&preview));
@@ -1774,14 +2054,296 @@ function replayVictory(){
   scheduleFrame();draw();
 }
 
-function startGame(){
-  clearVictory();drag=null;gameGen++;state=initialState();turn=0;actionsLeft=2;gameOver=false;turnCount=1;
-  selectedId=null;preview=null;undoStack=[];historyCount=new Map();busy=false;
+
+/* ===== 配置フェーズ ===== */
+function setupPlacedList(){
+  if(!setup)return[];
+  return[1,2,3,4].filter(st=>setup.placed[st]).map(st=>setup.placed[st]);
+}
+function syncSetupState(){
+  state={cows:setupPlacedList().map(pl=>({id:(setup.player===0?'r':'b')+pl.strength,
+    owner:setup.player,strength:pl.strength,rear:{...pl.rear},dir:pl.dir}))};
+  selectedId=(setup.selected&&setup.placed[setup.selected])
+    ?(setup.player===0?'r':'b')+setup.selected:null;
+}
+function enterSetup(player){
+  phase='setup';setupDrag=null;preview=null;drag=null;gameOver=false;busy=false;
+  const prefill=lastPlacements[player]&&validatePlacement(player,lastPlacements[player])
+    ?lastPlacements[player]:defaultPlacement(player);
+  setup={player,placed:{},selected:null,pendingRear:null,history:[],
+    locked:false,oppReady:false,oppLeft:false};
+  for(const pl of prefill)setup.placed[pl.strength]={strength:pl.strength,rear:{...pl.rear},dir:pl.dir};
+  turn=player;actionsLeft=2;
+  syncSetupState();
+  show('gameScreen');
+  if(mode==='cpu')setTimeout(()=>{try{cpuPlacement(1-humanPlayer,cpuLevel);}catch(e){}},60);
+  AudioSys.setScene('setup');AudioSys.setIntensity(0);AudioSys.setFunbari(false,false);
+  refreshUI();
+}
+function beginBattle(redList,blueList){
+  phase='battle';setup=null;setupDrag=null;
+  lastPlacements=[redList,blueList];
+  state=stateFromPlacements(redList,blueList);
+  turn=0;actionsLeft=2;gameOver=false;turnCount=1;
+  selectedId=null;preview=null;undoStack=[];historyCount=new Map();busy=false;netWaiting=false;
   recordHistory();
   show('gameScreen');
   AudioSys.setScene('battle');updateAudioFromState(null,{sting:false});AudioSys.se('start');
   refreshUI();
   maybeCpu();
+}
+function setupSnapshot(){
+  return JSON.stringify(setup.placed);
+}
+function setupPushHistory(){
+  setup.history.push(setupSnapshot());
+  if(setup.history.length>50)setup.history.shift();
+}
+function setupDeadEnd(){
+  const list=setupPlacedList();
+  return list.length<4&&!placementCanComplete(setup.player,list);
+}
+function refreshSetupUI(){
+  const list=setupPlacedList(),n=list.length,dead=setupDeadEnd();
+  $('funTop').className='funpill';$('funBottom').className='funpill';
+  $('lampTop').className='lamp'+(setup.oppReady?' on':'');
+  $('lampBottom').className='lamp on';
+  $('pip1').className='pip';$('pip2').className='pip';
+  for(const id of['decideBtn','rethinkBtn','undoBtn','endTurnBtn'])
+    $(id).classList.add('hidden');
+  document.querySelectorAll('[data-tray]').forEach(b=>{
+    const st=+b.dataset.tray;
+    b.className='traybtn '+(setup.player===0?'red':'blue')
+      +(setup.placed[st]?' placed':'')+(setup.selected===st?' sel':'');
+    b.disabled=setup.locked;
+  });
+  const decide=$('setupDecide');
+  decide.className='setupbtn primary'+(setup.player===1?' blue':'');
+  decide.textContent=setup.locked?'決定済み':(n===4?'決定':'決定 '+n+'/4');
+  decide.disabled=setup.locked||setup.oppLeft||!validatePlacement(setup.player,list);
+  $('setupOmakase').disabled=setup.locked;
+  const undo=$('setupUndo');
+  undo.disabled=setup.locked||!setup.history.length;
+  undo.className='setupbtn'+(dead&&setup.history.length?' warn':'');
+  let msg;
+  if(setup.oppLeft)msg='相手が退出しました';
+  else if(setup.locked)msg='相手の配置を待っています…';
+  else if(dead)msg='⚠ このままでは置けない';
+  else if(setup.pendingRear)msg='頭の向きをタップ';
+  else if(setup.selected)msg=setup.placed[setup.selected]
+    ?'ドラッグ／頭の向きをタップ':'草地をタップ';
+  else if(n<4)msg='あと'+(4-n)+'匹';
+  else msg='決定で開始！';
+  $('msg').textContent=msg;
+}
+function setupOccupied(exceptStrength){
+  const used=new Map();
+  for(const pl of setupPlacedList()){
+    if(pl.strength===exceptStrength)continue;
+    used.set(key(pl.rear.q,pl.rear.r),pl.strength);
+    const f=placementFront(pl);used.set(key(f.q,f.r),pl.strength);
+  }
+  return used;
+}
+function setupLegalAt(strength,rear,dir){
+  const f={q:rear.q+DIRS[dir].q,r:rear.r+DIRS[dir].r};
+  if(!PASTURE_SET[setup.player].has(key(rear.q,rear.r)))return false;
+  if(!PASTURE_SET[setup.player].has(key(f.q,f.r)))return false;
+  const used=setupOccupied(strength);
+  return!used.has(key(rear.q,rear.r))&&!used.has(key(f.q,f.r));
+}
+function setupPlace(strength,rear,dir,quiet){
+  if(!setupLegalAt(strength,rear,dir))return false;
+  const cur=setup.placed[strength];
+  const rotated=cur&&cur.rear.q===rear.q&&cur.rear.r===rear.r&&cur.dir!==dir;
+  setupPushHistory();
+  setup.placed[strength]={strength,rear:{q:rear.q,r:rear.r},dir};
+  setup.selected=null;setup.pendingRear=null;
+  syncSetupState();
+  if(!quiet)AudioSys.se(rotated?'setupRotate':'setupPlace',{strength,dir:rotated?1:0});
+  AudioSys.setupActivity();
+  if(setupDeadEnd())toast('⚠ このままでは置けない。やり直してね');
+  refreshUI();
+  return true;
+}
+function setupFail(msg){
+  AudioSys.se('setupFail');toast(msg);
+  if(navigator.vibrate)try{navigator.vibrate(20)}catch(e){}
+}
+function drawSetupUnder(c){
+  const own=setup.player,opp=1-own;
+  for(const[owner,fill]of[[opp,'rgba(60,40,20,.20)'],[own,'rgba(255,240,180,.16)']]){
+    if(owner===own&&setup.locked)continue;
+    const pts=pasturePts(owner).map(([x,y])=>toPx({x,y}));
+    c.save();c.beginPath();
+    pts.forEach((pt,i)=>{i?c.lineTo(pt.x,pt.y):c.moveTo(pt.x,pt.y);});
+    c.closePath();c.fillStyle=fill;c.fill();c.restore();
+  }
+  if(setup.locked)return;
+  const used=setupOccupied(setup.selected);
+  /* 空き穴リング */
+  if(setup.selected&&!setup.pendingRear){
+    for(const[q,r]of PASTURE[own]){
+      if(used.has(key(q,r)))continue;
+      const pt=toPx(hexXY(q,r));
+      c.save();c.beginPath();c.arc(pt.x,pt.y,view.p*0.30,0,7);
+      c.lineWidth=4;c.strokeStyle='rgba(74,47,29,.9)';c.stroke();
+      c.beginPath();c.arc(pt.x,pt.y,view.p*0.30,0,7);
+      c.lineWidth=2.5;c.strokeStyle='#ffd94d';c.stroke();c.restore();
+    }
+  }
+  /* 方向マーカー */
+  const rear=setup.pendingRear||(setup.selected&&setup.placed[setup.selected]
+    ?setup.placed[setup.selected].rear:null);
+  if(setup.selected&&rear){
+    const rp=toPx(hexXY(rear.q,rear.r));
+    c.save();c.beginPath();c.arc(rp.x,rp.y,view.p*0.30,0,7);
+    c.fillStyle='rgba(255,217,77,.85)';c.fill();
+    c.lineWidth=4;c.strokeStyle='#4a2f1d';c.stroke();c.restore();
+    for(let dir=0;dir<6;dir++){
+      const f={q:rear.q+DIRS[dir].q,r:rear.r+DIRS[dir].r};
+      if(!inBoard(f.q,f.r))continue;
+      const fp=toPx(hexXY(f.q,f.r));
+      const legal=setupLegalAt(setup.selected,rear,dir);
+      c.save();c.lineCap='round';
+      if(legal){
+        c.strokeStyle=own===0?'rgba(150,36,46,.55)':'rgba(26,60,88,.55)';
+        c.lineWidth=3;c.beginPath();c.moveTo(rp.x,rp.y);c.lineTo(fp.x,fp.y);c.stroke();
+        c.beginPath();c.arc(fp.x,fp.y,6,0,7);c.fillStyle='#fff8e8';c.fill();
+        c.lineWidth=2;c.strokeStyle='#4a2f1d';c.stroke();
+      }else{
+        c.setLineDash([6,5]);c.strokeStyle='rgba(90,90,90,.75)';c.lineWidth=3;
+        c.beginPath();c.moveTo(rp.x,rp.y);c.lineTo(fp.x,fp.y);c.stroke();c.setLineDash([]);
+        const r2=Math.max(7,view.p*0.16);
+        c.beginPath();c.arc(fp.x,fp.y,r2,0,7);c.fillStyle='#fff8e8';c.fill();
+        c.lineWidth=2.5;c.strokeStyle='#ff8c2e';c.stroke();
+        c.strokeStyle='#c0392b';c.lineCap='round';
+        const d=r2*0.45;c.beginPath();
+        c.moveTo(fp.x-d,fp.y-d);c.lineTo(fp.x+d,fp.y+d);
+        c.moveTo(fp.x+d,fp.y-d);c.lineTo(fp.x-d,fp.y+d);c.stroke();
+      }
+      c.restore();
+    }
+  }
+  /* ドラッグ中のゴースト */
+  if(setupDrag&&setupDrag.moved&&setupDrag.ghost){
+    const g=setupDrag.ghost,pos=cowXY({rear:g.rear,dir:g.dir}),gp=toPx(pos);
+    drawCow(c,{owner:own,strength:g.strength},gp.x,gp.y,flipAng(pos.ang),view.p,
+      {alpha:0.45,ghost:true,noChip:true});
+  }
+}
+function drawSetupOver(c){
+  const opp=1-setup.player;
+  const center=toPx({x:0,y:opp===1?-3:3});
+  const label=setup.oppLeft?'あいて退出':setup.oppReady?'あいて配置完了':'あいて配置中…';
+  c.save();
+  roundRect(c,center.x-62,center.y-16,124,32,16);
+  c.fillStyle='rgba(255,248,232,.92)';c.fill();
+  c.lineWidth=2;c.strokeStyle='#b08a5a';c.stroke();
+  c.fillStyle='#5a3c23';c.font='800 15px sans-serif';
+  c.textAlign='center';c.textBaseline='middle';
+  c.fillText(label,center.x,center.y+1);
+  c.restore();
+}
+function setupNearestHole(pt){
+  let best=null,bestD=1e9;
+  for(const[q,r]of PASTURE[setup.player]){
+    const hp=toPx(hexXY(q,r)),d=Math.hypot(hp.x-pt.x,hp.y-pt.y);
+    if(d<bestD){bestD=d;best={q,r};}
+  }
+  return bestD<view.p*0.62?best:null;
+}
+function setupTap(pt){
+  if(setup.locked)return;
+  /* 方向マーカー優先 */
+  const rear=setup.pendingRear||(setup.selected&&setup.placed[setup.selected]
+    ?setup.placed[setup.selected].rear:null);
+  if(setup.selected&&rear){
+    for(let dir=0;dir<6;dir++){
+      const f={q:rear.q+DIRS[dir].q,r:rear.r+DIRS[dir].r};
+      if(!inBoard(f.q,f.r))continue;
+      const fp=toPx(hexXY(f.q,f.r));
+      if(Math.hypot(fp.x-pt.x,fp.y-pt.y)<view.p*0.45){
+        if(setupLegalAt(setup.selected,rear,dir)){
+          const cur=setup.placed[setup.selected];
+          if(cur&&cur.rear.q===rear.q&&cur.rear.r===rear.r&&cur.dir===dir){
+            setup.selected=null;setup.pendingRear=null;syncSetupState();refreshUI();
+          }else setupPlace(setup.selected,rear,dir);
+        }else setupFail('そこには置けない');
+        return;
+      }
+    }
+  }
+  const hole=setupNearestHole(pt);
+  if(!hole){setupFail('草地の中だけ');return;}
+  const used=setupOccupied(null);
+  const occStrength=used.get(key(hole.q,hole.r));
+  if(occStrength&&occStrength!==setup.selected){
+    setup.selected=occStrength;setup.pendingRear=null;
+    AudioSys.se('setupSelect',{strength:occStrength});
+    syncSetupState();refreshUI();return;
+  }
+  if(!setup.selected){
+    const unplaced=[1,2,3,4].find(st=>!setup.placed[st]);
+    if(unplaced){setup.selected=unplaced;setup.pendingRear=hole;
+      AudioSys.se('setupSelect',{strength:unplaced});syncSetupState();refreshUI();}
+    else toast('牛をタップ');
+    return;
+  }
+  setup.pendingRear=hole;syncSetupState();refreshUI();
+}
+function setupDecideAction(){
+  const list=setupPlacedList();
+  if(setup.locked||setup.oppLeft||!validatePlacement(setup.player,list))return;
+  AudioSys.setupActivity();
+  if(mode==='cpu'){
+    const cpuPl=cpuPlacement(1-humanPlayer,cpuLevel);
+    AudioSys.se('setupDecide');
+    if(humanPlayer===0)beginBattle(list,cpuPl);else beginBattle(cpuPl,list);
+  }else if(mode==='2p'){
+    AudioSys.se('setupDecide');
+    setupResults[setup.player]=list;
+    lastPlacements[setup.player]=list;
+    if(setup.player===0){
+      enterSetup(1);
+      showPassCover('青の配置','赤は見ないでね',1,null);
+    }else{
+      beginBattle(setupResults[0],setupResults[1]);
+      showPassCover('赤の番','',0,null);
+    }
+  }else if(mode==='online'&&NET){
+    setup.locked=true;setup.selected=null;setup.pendingRear=null;
+    syncSetupState();
+    AudioSys.se('setupDecide');AudioSys.setSetupWaiting(true);
+    NET.myPlacement=list;
+    if(NET.authority){
+      netSend({type:'placementReady',round:NET.round,ruleVersion:RULE_VERSION});
+      if(NET.oppPlacement)hostStartBattle();
+      else refreshUI();
+    }else{
+      sendGuestPlacement();
+      refreshUI();
+    }
+  }
+}
+function showPassCover(title,sub,player,cb){
+  $('passIcon').textContent='🐄';
+  $('passTitle').textContent=title;
+  $('passTitle').style.color=player===0?'#cd3e48':'#2b5c80';
+  $('passSub').textContent=sub||'';
+  $('passOverlay').classList.add('opaque');
+  $('passOverlay').classList.remove('hidden');
+  passCallback=cb||null;
+}
+function startGame(){
+  clearVictory();drag=null;gameGen++;gameOver=false;turnCount=1;
+  selectedId=null;preview=null;undoStack=[];historyCount=new Map();busy=false;
+  setupResults=[null,null];
+  if(mode==='cpu')enterSetup(humanPlayer);
+  else if(mode==='2p'){
+    enterSetup(0);
+    showPassCover('赤の配置','青は見ないでね',0,null);
+  }
 }
 function endGame(winner,drawGame,drawReason){
   if(gameOver)return;
@@ -1879,6 +2441,8 @@ function endTurn(){
     $('passIcon').textContent='🐄';
     $('passTitle').textContent=(turn===0?'赤':'青')+'の番';
     $('passTitle').style.color=turn===0?'#cd3e48':'#2b5c80';
+    $('passSub').textContent='';
+    $('passOverlay').classList.remove('opaque');
     $('passOverlay').classList.remove('hidden');
   }
   maybeCpu();
@@ -2025,6 +2589,27 @@ function updateDrag(pt){
   draw();
 }
 cv.addEventListener('pointermove',e=>{
+  if(setupDrag&&e.pointerId===setupDrag.pointerId){
+    e.preventDefault();
+    const pt=canvasPos(e);setupDrag.curPt=pt;
+    if(Math.hypot(pt.x-setupDrag.startPt.x,pt.y-setupDrag.startPt.y)>10)setupDrag.moved=true;
+    if(setupDrag.moved&&setup&&!setup.locked){
+      /* 最寄りの合法配置へスナップ（向き維持を優先しつつ全向き探索） */
+      let best=null,bestScore=1e9,bestDist=1e9;
+      for(const[q,r]of PASTURE[setup.player])for(let dir=0;dir<6;dir++){
+        if(!setupLegalAt(setupDrag.strength,{q,r},dir))continue;
+        const gp=toPx(cowXY({rear:{q,r},dir}));
+        const dist=Math.hypot(gp.x-pt.x,gp.y-pt.y);
+        let score=dist;
+        if(dir===setupDrag.origDir)score*=0.82;
+        if(setupDrag.ghost&&setupDrag.ghost.rear.q===q&&setupDrag.ghost.rear.r===r
+           &&setupDrag.ghost.dir===dir)score*=0.9; /* ヒステリシス */
+        if(score<bestScore){bestScore=score;bestDist=dist;best={strength:setupDrag.strength,rear:{q,r},dir};}
+      }
+      setupDrag.ghost=(best&&bestDist<view.p*1.2)?best:null;
+    }
+    draw();return;
+  }
   if(!drag||e.pointerId!==drag.pointerId)return;
   e.preventDefault();updateDrag(canvasPos(e));
 });
@@ -2040,9 +2625,27 @@ function finishDrag(e,cancelled){
     toast(d.blockReason||(d.mode==='backward'&&actionsLeft<2?'後退は2回ぶん':'そこは動けない'));}
   refreshUI();
 }
-cv.addEventListener('pointerup',e=>{victoryPointers.delete(e.pointerId);finishDrag(e,false);});
-cv.addEventListener('pointercancel',e=>{victoryPointers.delete(e.pointerId);finishDrag(e,true);});
-cv.addEventListener('lostpointercapture',e=>{if(drag&&e.pointerId===drag.pointerId){drag=null;refreshUI();}});
+function finishSetupDrag(e,cancelled){
+  if(!setupDrag||e.pointerId!==setupDrag.pointerId)return false;
+  const d=setupDrag;setupDrag=null;
+  if(!setup||setup.locked){refreshUI();return true;}
+  if(!cancelled&&d.moved){
+    if(d.ghost){
+      const cur=setup.placed[d.strength];
+      if(cur&&cur.rear.q===d.ghost.rear.q&&cur.rear.r===d.ghost.rear.r&&cur.dir===d.ghost.dir){
+        setup.selected=d.strength;syncSetupState();refreshUI();
+      }else setupPlace(d.strength,d.ghost.rear,d.ghost.dir);
+    }else{setupFail('草地の中だけ');refreshUI();}
+  }else refreshUI();
+  return true;
+}
+cv.addEventListener('pointerup',e=>{victoryPointers.delete(e.pointerId);
+  if(finishSetupDrag(e,false))return;finishDrag(e,false);});
+cv.addEventListener('pointercancel',e=>{victoryPointers.delete(e.pointerId);
+  if(finishSetupDrag(e,true))return;finishDrag(e,true);});
+cv.addEventListener('lostpointercapture',e=>{
+  if(setupDrag&&e.pointerId===setupDrag.pointerId){setupDrag=null;refreshUI();return;}
+  if(drag&&e.pointerId===drag.pointerId){drag=null;refreshUI();}});
 function canvasPos(e){
   const r=cv.getBoundingClientRect();
   return{x:e.clientX-r.left,y:e.clientY-r.top};
@@ -2059,8 +2662,41 @@ function startDrag(e,cow,pt){
 }
 cv.addEventListener('pointerdown',e=>{
   e.preventDefault();AudioSys.resume();
+  if(setupDrag){setupDrag=null;refreshUI();return;}
   if(drag){ /* 2本目は誤確定防止のためキャンセル */
     drag=null;refreshUI();return;
+  }
+  if(phase==='setup'&&setup){
+    if(setup.locked)return;
+    AudioSys.setupActivity();
+    const pt=canvasPos(e);
+    let best=null,bestD=1e9;
+    for(const cow of state.cows){
+      const hit=cowHit(pt,cow);if(!hit)continue;
+      const d=Math.abs(hit.perp)+Math.abs(hit.along)*0.2;
+      if(d<bestD){bestD=d;best=cow;}
+    }
+    /* 方向マーカーが牛より近い場合はタップ配置を優先 */
+    const rear=setup.pendingRear||(setup.selected&&setup.placed[setup.selected]
+      ?setup.placed[setup.selected].rear:null);
+    let markerNear=false;
+    if(setup.selected&&rear){
+      for(let dir=0;dir<6;dir++){
+        const f={q:rear.q+DIRS[dir].q,r:rear.r+DIRS[dir].r};
+        if(!inBoard(f.q,f.r))continue;
+        const fp=toPx(hexXY(f.q,f.r));
+        if(Math.hypot(fp.x-pt.x,fp.y-pt.y)<view.p*0.45)markerNear=true;
+      }
+    }
+    if(best&&!markerNear){
+      if(setup.selected!==best.strength)AudioSys.se('setupSelect',{strength:best.strength});
+      setup.selected=best.strength;setup.pendingRear=null;
+      setupDrag={pointerId:e.pointerId,strength:best.strength,startPt:pt,curPt:pt,
+        moved:false,ghost:null,origDir:best.dir};
+      try{cv.setPointerCapture(e.pointerId);}catch(err){}
+      syncSetupState();refreshUI();return;
+    }
+    setupTap(pt);return;
   }
   if(gameOver&&victory){
     const nowTap=performance.now();
@@ -2138,6 +2774,35 @@ cv.addEventListener('pointerdown',e=>{
   }
   selectedId=null;preview=null;refreshUI();
 });
+document.querySelectorAll('[data-tray]').forEach(b=>b.onclick=()=>{
+  if(phase!=='setup'||!setup||setup.locked)return;
+  const st=+b.dataset.tray;
+  AudioSys.setupActivity();
+  if(setup.selected===st&&setup.placed[st]){
+    setupPushHistory();setup.placed[st]=null;setup.selected=st;setup.pendingRear=null;
+    AudioSys.se('setupSelect',{strength:st});
+  }else{
+    setup.selected=st;setup.pendingRear=null;
+    AudioSys.se('setupSelect',{strength:st});
+  }
+  syncSetupState();refreshUI();
+});
+$('setupOmakase').onclick=()=>{
+  if(phase!=='setup'||!setup||setup.locked)return;
+  setupPushHistory();
+  setup.placed={};
+  for(const pl of defaultPlacement(setup.player))
+    setup.placed[pl.strength]={strength:pl.strength,rear:{...pl.rear},dir:pl.dir};
+  setup.selected=null;setup.pendingRear=null;
+  syncSetupState();AudioSys.se('setupOmakase');AudioSys.setupActivity();refreshUI();
+};
+$('setupUndo').onclick=()=>{
+  if(phase!=='setup'||!setup||setup.locked)return;
+  const prev=setup.history.pop();if(!prev)return;
+  setup.placed=JSON.parse(prev);setup.selected=null;setup.pendingRear=null;
+  syncSetupState();AudioSys.se('button');AudioSys.setupActivity();refreshUI();
+};
+$('setupDecide').onclick=()=>{if(phase==='setup'&&setup)setupDecideAction();};
 $('decideBtn').onclick=()=>{
   if(!preview||!myTurn())return;
   const a=preview.action;
@@ -2159,11 +2824,17 @@ $('endTurnBtn').onclick=()=>{
 };
 $('homeBtn').onclick=()=>{
   if(drag)return;
-  clearVictory();gameGen++;busy=false;netWaiting=false;
+  clearVictory();gameGen++;busy=false;netWaiting=false;phase='battle';setup=null;setupDrag=null;
   if(mode==='online')leaveRoom(true);
   mode=null;AudioSys.setScene('title');show('menu');
 };
-$('passOk').onclick=()=>{$('passOverlay').classList.add('hidden');AudioSys.se('button');refreshUI();};
+$('passOk').onclick=()=>{
+  $('passOverlay').classList.add('hidden');
+  $('passOverlay').classList.remove('opaque');
+  AudioSys.se('button');
+  const cb=passCallback;passCallback=null;
+  if(cb)cb();else refreshUI();
+};
 </script>
 <script>
 /* ===== オンライン（Supabase Realtime broadcast+presence、ホスト権威・アクション単位同期） ===== */
@@ -2208,7 +2879,8 @@ function connectRoom(code,role){
   NET={ws:null,code,role,myIndex:role==='host'?0:1,authority:role==='host',name,oppName:'',
     instanceId:'i'+Math.random().toString(36).slice(2,12),
     topic:'realtime:mou-mou-room-'+code,ref:0,joinRef:null,joined:false,
-    peers:{},seq:0,lastSeq:-1,started:false,rematch:[false,false],
+    peers:{},seq:0,lastSeq:-1,started:false,rematch:[false,false],round:0,
+    myPlacement:null,oppPlacement:null,oppReady:false,placementAcked:false,resendTimer:null,
     lastActivity:Date.now(),heartbeat:null,retrack:null,expiry:null,
     reconnects:0,intentional:false};
   const net=NET;
@@ -2216,7 +2888,7 @@ function connectRoom(code,role){
     if(NET!==net)return;
     if(Date.now()-net.lastActivity>15*60*1000){
       toast('15分たったので部屋を閉じました');
-      clearVictory();gameGen++;leaveRoom(true);mode=null;AudioSys.setScene('title');show('menu');
+      clearVictory();gameGen++;phase='battle';setup=null;leaveRoom(true);mode=null;AudioSys.setScene('title');show('menu');
     }
   },10000);
   openSocket(net);updateOnlineUI();
@@ -2279,9 +2951,19 @@ function onPeers(net){
   const opp=others.find(p=>p.role!==net.role);
   if(opp){
     if(net.oppInstanceId&&net.oppInstanceId!==opp.instanceId){
-      net.oppName='';net.peerRuleVersion=undefined;net.started=false;
+      net.oppName='';net.peerRuleVersion=undefined;
+      if(net.started&&phase==='setup'&&setup){
+        /* 相手が新しいインスタンスで戻った: 配置はやり直し、helloでstart再送して復旧 */
+        net.oppPlacement=null;net.oppReady=false;
+        setup.oppReady=false;setup.oppLeft=true;
+        AudioSys.setSetupWaiting(false);
+        toast('相手が戻りました。配置を待っています…');
+        refreshUI();
+      }else if(!net.started||gameOver)net.started=false;
+      else if(phase==='setup'&&setup){setup.oppLeft=true;refreshUI();}
     }
     net.oppName=cleanName(opp.name)||'相手';net.oppInstanceId=opp.instanceId;
+    if(phase==='setup'&&setup&&setup.oppLeft&&net.authority){setup.oppLeft=false;refreshUI();}
     if(victory&&victory.oppDisconnected){victory.oppDisconnected=false;updateVictoryRematchUI();}
     if(opp.ruleVersion!==undefined)net.peerRuleVersion=opp.ruleVersion;
     net.lastActivity=Date.now();
@@ -2290,6 +2972,11 @@ function onPeers(net){
   }
   if(!opp&&net.oppName){
     if(net.started&&victory&&gameOver){victory.oppDisconnected=true;updateVictoryRematchUI();}
+    else if(net.started&&phase==='setup'&&setup){
+      setup.oppLeft=true;setup.oppReady=false;
+      AudioSys.se('setupOppLeft');AudioSys.setSetupWaiting(false);
+      toast('相手が離れました');refreshUI();
+    }
     else if(net.started)toast('相手が離れました');
     net.oppName='';net.oppInstanceId=null;net.peerRuleVersion=undefined;
     updateOnlineUI();
@@ -2305,11 +2992,32 @@ function netSend(msg){
 function netBroadcastState(lastAction){
   netSend({type:'state',seq:++NET.seq,state,turn,actionsLeft,turnCount,
     gameOver,drawReason:victory?victory.drawReason:null,
+    phase:'battle',round:NET.round,
     lastAction:lastAction||null,ruleVersion:RULE_VERSION});
+}
+function sendGuestPlacement(){
+  if(!NET||NET.authority||!NET.myPlacement)return;
+  netSend({type:'placement',round:NET.round,cows:NET.myPlacement,ruleVersion:RULE_VERSION});
+  clearTimeout(NET.resendTimer);
+  NET.resendTimer=setTimeout(()=>{
+    if(NET&&phase==='setup'&&setup&&setup.locked&&!NET.placementAcked)sendGuestPlacement();
+  },4000);
+}
+function hostStartBattle(){
+  const net=NET;if(!net||!net.authority)return;
+  if(!net.myPlacement||!net.oppPlacement)return;
+  clearTimeout(net.resendTimer);
+  const red=net.myPlacement,blue=net.oppPlacement;
+  beginBattle(red,blue);
+  netBroadcastState(null);
 }
 function applyNetState(msg){
   if(msg.seq<=NET.lastSeq)return;
-  drag=null;
+  drag=null;setupDrag=null;
+  if(phase==='setup'){
+    phase='battle';setup=null;clearTimeout(NET.resendTimer);
+    AudioSys.setScene('battle');AudioSys.se('start');
+  }
   netWaiting=false;
   NET.lastSeq=msg.seq;NET.lastActivity=Date.now();
   const before=state;
@@ -2338,29 +3046,88 @@ function applyNetState(msg){
 }
 function onNetMessage(net,msg){
   if(NET!==net)return;
-  if(net.oppInstanceId&&msg.from&&msg.from!==net.oppInstanceId)return;
+  if(net.oppInstanceId&&msg.from!==net.oppInstanceId)return;
+  if(!net.oppInstanceId&&msg.type!=='hello')return;
   if(msg.from&&!net.oppInstanceId&&msg.type==='hello')net.oppInstanceId=msg.from;
   net.lastActivity=Date.now();
   if(msg.type==='hello'){
     net.peerRuleVersion=msg.ruleVersion;
     if(msg.ruleVersion!==RULE_VERSION){toast('相手の版が古いみたい。更新してね');updateOnlineUI();return;}
     if(!net.oppName){net.oppName=cleanName(msg.name)||'相手';updateOnlineUI();}
-    if(net.authority&&net.started)netBroadcastState(null);
-    else if(!net.authority)netSend({type:'hello',name:net.name,ruleVersion:RULE_VERSION});
+    if(net.authority&&net.started){
+      if(phase==='battle')netBroadcastState(null);
+      else{
+        netSend({type:'start',hostName:net.name,round:net.round,ruleVersion:RULE_VERSION});
+        netSend({type:'placementStatus',round:net.round,
+          hostReady:!!net.myPlacement,guestReceived:!!net.oppPlacement,
+          ruleVersion:RULE_VERSION});
+      }
+    }
+    else if(!net.authority){
+      netSend({type:'hello',name:net.name,ruleVersion:RULE_VERSION});
+      if(phase==='setup'&&setup&&setup.locked&&!net.placementAcked)sendGuestPlacement();
+    }
   }
   else if(msg.type==='start'){
     if(net.authority)return;
     if(msg.ruleVersion!==RULE_VERSION){toast('相手の版が古いみたい。更新してね');return;}
+    const msgRound=Number.isInteger(msg.round)?msg.round:net.round+1;
+    if(net.started&&msgRound<net.round)return; /* 旧roundの遅延 */
+    if(net.started&&msgRound===net.round&&phase==='setup'&&setup&&!setup.oppLeft)return; /* 重複 */
     clearVictory();net.started=true;net.lastSeq=-1;net.rematch=[false,false];gameGen++;netWaiting=false;
+    net.round=msgRound;
+    net.myPlacement=null;net.oppPlacement=null;net.oppReady=false;net.placementAcked=false;
+    clearTimeout(net.resendTimer);
     net.oppName=cleanName(msg.hostName)||net.oppName;
     names[0]=net.oppName;names[1]=net.name;
-    state=initialState();turn=0;actionsLeft=2;gameOver=false;turnCount=1;
-    undoStack=[];historyCount=new Map();recordHistory();
-    show('gameScreen');AudioSys.setScene('battle');updateAudioFromState(null,{sting:false});AudioSys.se('start');
-    refreshUI();
+    undoStack=[];historyCount=new Map();
+    enterSetup(1);
+  }
+  else if(msg.type==='placementReady'){
+    if(net.authority||msg.round!==net.round)return;
+    net.oppReady=true;
+    if(phase==='setup'&&setup&&!setup.oppReady){
+      setup.oppReady=true;AudioSys.se('setupOppReady');refreshUI();
+    }
+  }
+  else if(msg.type==='placement'){
+    if(!net.authority||msg.round!==net.round)return;
+    if(msg.ruleVersion!==RULE_VERSION)return;
+    const list=Array.isArray(msg.cows)?msg.cows.map(c=>({
+      strength:c&&c.strength,rear:c&&c.rear?{q:c.rear.q,r:c.rear.r}:null,dir:c&&c.dir})):[];
+    if(!validatePlacement(1,list)){
+      netSend({type:'placementReject',round:net.round,ruleVersion:RULE_VERSION});return;
+    }
+    const first=!net.oppPlacement;
+    net.oppPlacement=list;net.oppReady=true;
+    netSend({type:'placementAck',round:net.round,ruleVersion:RULE_VERSION});
+    if(phase==='setup'&&setup){
+      setup.oppReady=true;
+      if(first)AudioSys.se('setupOppReady');
+      if(net.myPlacement)hostStartBattle();else refreshUI();
+    }
+  }
+  else if(msg.type==='placementAck'){
+    if(net.authority||msg.round!==net.round)return;
+    net.placementAcked=true;clearTimeout(net.resendTimer);
+  }
+  else if(msg.type==='placementReject'){
+    if(net.authority||msg.round!==net.round)return;
+    clearTimeout(net.resendTimer);net.myPlacement=null;
+    if(phase==='setup'&&setup){setup.locked=false;AudioSys.setSetupWaiting(false);}
+    toast('配置を送り直してね');refreshUI();
+  }
+  else if(msg.type==='placementStatus'){
+    if(net.authority||msg.round!==net.round)return;
+    net.oppReady=!!msg.hostReady;
+    if(phase==='setup'&&setup){
+      if(msg.hostReady&&!setup.oppReady){setup.oppReady=true;AudioSys.se('setupOppReady');}
+      if(setup.locked&&!msg.guestReceived)sendGuestPlacement();
+      refreshUI();
+    }
   }
   else if(msg.type==='intent'){
-    if(!net.authority||!net.started||gameOver)return;
+    if(!net.authority||!net.started||gameOver||phase!=='battle')return;
     if(turn!==1||actionsLeft<=0)return;
     if(msg.seq<=net.lastIntentSeq)return;
     net.lastIntentSeq=msg.seq;
@@ -2376,7 +3143,7 @@ function onNetMessage(net,msg){
     netBroadcastState({...a,pushed});
   }
   else if(msg.type==='endTurnIntent'){
-    if(!net.authority||!net.started||gameOver)return;
+    if(!net.authority||!net.started||gameOver||phase!=='battle')return;
     if(turn!==1){netBroadcastState(null);return;}
     if(actionsLeft>0&&legalActions(state,1,actionsLeft).length>0){netBroadcastState(null);return;}
     endTurn();netBroadcastState(null);
@@ -2384,11 +3151,18 @@ function onNetMessage(net,msg){
   else if(msg.type==='state'){
     if(net.authority)return;
     if(msg.ruleVersion!==RULE_VERSION)return;
+    if(msg.phase&&msg.phase!=='battle')return;
+    if(net.started&&Number.isInteger(msg.round)&&msg.round!==net.round)return; /* 旧round */
+    const wasSetup=phase==='setup';
     if(!net.started){clearVictory();net.started=true;net.lastSeq=-1;gameOver=false;gameGen++;
+      if(Number.isInteger(msg.round))net.round=msg.round;
       names[0]=net.oppName||names[0];names[1]=net.name;
       undoStack=[];historyCount=new Map();
-      show('gameScreen');AudioSys.setScene('battle');updateAudioFromState(null,{sting:false});}
+      show('gameScreen');}
     applyNetState(msg);
+    if(wasSetup&&phase==='battle'&&state&&state.cows.length===8)
+      lastPlacements=[0,1].map(o=>state.cows.filter(c=>c.owner===o)
+        .map(c=>({strength:c.strength,rear:{...c.rear},dir:c.dir})));
   }
   else if(msg.type==='rematch'){
     net.rematch[1-net.myIndex]=true;
@@ -2399,23 +3173,27 @@ function onNetMessage(net,msg){
   }
   else if(msg.type==='leave'){
     if(victory&&gameOver){victory.oppLeft=true;updateVictoryRematchUI();}
+    else if(phase==='setup'&&setup){
+      setup.oppLeft=true;setup.oppReady=false;
+      AudioSys.se('setupOppLeft');AudioSys.setSetupWaiting(false);
+      toast('相手が退出しました');refreshUI();
+    }
     else toast('相手が退出しました');
   }
 }
 function startOnlineGame(rematch){
   const net=NET;if(!net)return;
   net.started=true;net.rematch=[false,false];net.lastSeq=-1;net.seq=0;net.lastIntentSeq=-1;
+  net.round=(net.round||0)+1;
+  net.myPlacement=null;net.oppPlacement=null;net.oppReady=false;net.placementAcked=false;
+  clearTimeout(net.resendTimer);
   names[0]=net.authority?net.name:net.oppName;
   names[1]=net.authority?net.oppName:net.name;
-  state=initialState();turn=0;actionsLeft=2;gameOver=false;turnCount=1;
-  undoStack=[];historyCount=new Map();recordHistory();
-  clearVictory();
-  show('gameScreen');AudioSys.setScene('battle');updateAudioFromState(null,{sting:false});AudioSys.se('start');
-  refreshUI();
-  if(net.authority){
-    netSend({type:'start',hostName:net.name,ruleVersion:RULE_VERSION});
-    setTimeout(()=>netBroadcastState(null),150);
-  }
+  undoStack=[];historyCount=new Map();
+  clearVictory();gameGen++;
+  if(net.authority)
+    netSend({type:'start',hostName:net.name,round:net.round,ruleVersion:RULE_VERSION});
+  enterSetup(net.myIndex);
 }
 function netSendAction(a){
   if(!NET)return;
@@ -2440,6 +3218,7 @@ function leaveRoom(silent){
   if(!NET)return;
   const net=NET;NET=null;net.intentional=true;
   clearInterval(net.heartbeat);clearInterval(net.retrack);clearInterval(net.expiry);
+  clearTimeout(net.resendTimer);
   try{if(net.ws&&net.ws.readyState===1){
     net.ws.send(JSON.stringify({topic:net.topic,event:'broadcast',
       payload:{type:'broadcast',event:'msg',payload:{type:'leave'}},
@@ -2510,7 +3289,7 @@ $('rematchBtn').onclick=()=>{
   }else startGame();
 };
 $('resultHomeBtn').onclick=()=>{
-  clearVictory();gameGen++;
+  clearVictory();gameGen++;phase='battle';setup=null;setupDrag=null;
   if(mode==='online')leaveRoom(true);
   mode=null;AudioSys.setScene('title');show('menu');
 };
