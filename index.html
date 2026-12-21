@@ -234,7 +234,7 @@ button{font-family:inherit;cursor:pointer;border:none}
   <div class="helpgrid">
     <div class="ic">🌿</div><div>相手の牧草地帯（草の場所）に、自分の牛<b>全員の頭</b>（角・鼻の側）を入れたら勝ち。背中の数字が力。</div>
     <div class="ic">🐄</div><div>1手で<b>2回</b>動ける。牛をタップして選び、<b>前へドラッグ</b>で前進。</div>
-    <div class="ic">⬆️</div><div><b>前後をつかんで振る</b>と反対側を軸にターン（60°）。<b>力1だけ好きな向きまで</b>一気に回れる。同じ牛を2回動かしてもよい。</div>
+    <div class="ic">⬆️</div><div><b>前後をつかんで振る</b>と反対側を軸にターン（60°）。<b>力1だけ好きな向きまで</b>一気に回れる（途中に牛がいると回れない）。同じ牛を2回動かしてもよい。</div>
     <div class="ic">💪</div><div>前進で相手に当たると押せる。<b>正面・真後ろだけまっすぐ</b>、それ以外は<b>前か後ろを軸に必ず相手が回る</b>。力は1〜4。</div>
     <div class="ic">↩️</div><div>後ろへ引くと<b>後退</b>できる。ただし<b>2回分</b>使う。後退では押せない。</div>
     <div class="ic">🔥</div><div>相手の頭が自分の牧草地に<b>3匹</b>入ったら<b>ふんばり！</b>自分の全牛の力が<b>+1</b>、音楽も変わる。</div>
@@ -317,6 +317,20 @@ function requiredPushMode(victim,pushDir){
   return rel===0||rel===3?'slide':'swing';
 }
 function actionCost(action){return action&&action.type==='backward'?2:1;}
+/* 力1自由回転の通過判定: 60°刻みの各中間姿勢で動く脚が入る穴に他牛（自軍・敵軍問わず）がいれば不可。
+   180°は回る向きで経路が違うため符号付きdeltaで判定する。 */
+function rotationBlocker(state,cow,type,delta){
+  if(!cow||(type!=='rotF'&&type!=='rotR')||!Number.isInteger(delta)||delta===0)return null;
+  const occ=occupancy(state,new Set([cow.id]));
+  const front=frontOf(cow),sign=Math.sign(delta);
+  for(let k=sign;Math.abs(k)<=Math.abs(delta);k+=sign){
+    const d=DIRS[((cow.dir+k)%6+6)%6];
+    const hole=type==='rotR'?{q:cow.rear.q+d.q,r:cow.rear.r+d.r}:{q:front.q-d.q,r:front.r-d.r};
+    const hit=occ.get(key(hole.q,hole.r));
+    if(hit)return{step:k,hole,blockerId:hit.id,isFinal:Math.abs(k)===Math.abs(delta)};
+  }
+  return null;
+}
 /* action: forward(pushModeは任意指定だが角度で決まる必須モードと一致必須) / backward(2消費) / rotF|rotR(delta。力1は±3まで) */
 function applyAction(state,player,action,actionsLeft){
   if(!action||typeof action.cowId!=='string')return null;
@@ -379,7 +393,8 @@ function applyAction(state,player,action,actionsLeft){
     me.rear=dest;
   }else if((action.type==='rotF'||action.type==='rotR')&&Number.isInteger(action.delta)&&action.delta!==0&&
       Math.abs(action.delta)<=(me.strength===1?3:1)){
-    const delta=action.delta===-3?3:action.delta;
+    const delta=action.delta;
+    if(me.strength===1&&Math.abs(delta)>=2&&rotationBlocker(state,me,action.type,delta))return null;
     const nd=((me.dir+delta)%6+6)%6;
     const d=DIRS[nd];
     let newRear;
@@ -400,7 +415,7 @@ function legalActions(state,player,actionsLeft){
   if(legalCache.has(cacheKey))return legalCache.get(cacheKey);
   const out=[];
   for(const cow of state.cows){if(cow.owner!==player)continue;
-    const deltas=cow.strength===1?[1,-1,2,-2,3]:[1,-1];
+    const deltas=cow.strength===1?[1,-1,2,-2,3,-3]:[1,-1];
     const cand=[{cowId:cow.id,type:'forward'}];
     if(actionsLeft>=2)cand.push({cowId:cow.id,type:'backward'});
     for(const t of['rotF','rotR'])for(const d of deltas)cand.push({cowId:cow.id,type:t,delta:d});
@@ -494,7 +509,7 @@ function cpuChooseTurn(state,player,level,historyKeys){
 const AudioSys=(()=>{
   let ctx=null,master=null,bgmBus=null,seBus=null,resultBus=null,noiseBuf=null;
   let on=store.get('mouMouAudioOn')!=='0';
-  let scene=null,intensity=0,pendingIntensity=0,step=0,nextTime=0,timer=null,loopCount=0,lastMoo=0;
+  let scene=null,intensity=0,pendingIntensity=0,prevIntensity=0,intensityChangeBar=-1,step=0,nextTime=0,timer=null,loopCount=0,lastMoo=0;
   let funMine=false,funTheirs=false,pendFunMine=false,pendFunTheirs=false,bpm=112,targetBpm=112,lastFunSting=0;
   const mf=m=>440*Math.pow(2,(m-69)/12);
   const NOTE={E2:40,G2:43,A2:45,B2:47,C3:48,D3:50,E3:52,F3:53,Fs3:54,G3:55,A3:57,B3:59,C4:60,D4:62,E4:64,F4:65,G4:67,A4:69,B4:71,C5:72,D5:74,E5:76,G5:79};
@@ -648,31 +663,35 @@ const AudioSys=(()=>{
       if(bar%8===7&&(pos===4||pos===5))hoofBgm(t,0.04);
     }else if(scene==='battle'){
       const eighth=60/bpm/2,ch=BATTLE_CHORDS[bar%4];const fun=funMine||funTheirs;const inten=fun?3:intensity;
-      if(inten===0){
-        if(pos===1||pos===4)pluck(NOTE[ARP[ch][pos]],t,0.045);
-      }else{
-        pluck(NOTE[ARP[ch][pos]],t,(pos===0?0.075:0.05)*(fun?0.9:1));
-        if(pos===1||pos===4)noise(t,0.18,0.016,'highpass',3500,0.7,bgmBus);
-      }
+      /* 段階制: 0通常 / 1ベース追加 / 2リード控えめ / 3ふんばり。上がった直後1小節は新規レイヤー75% */
+      const justRose=bar===intensityChangeBar&&intensity>prevIntensity;
+      const bassGain=(justRose&&prevIntensity<1)?0.75:1;
+      const leadGain=(justRose&&prevIntensity<2)?0.75:1;
+      const funGain=(justRose&&prevIntensity<3)?0.75:1;
+      pluck(NOTE[ARP[ch][pos]],t,(pos===0?0.075:0.05)*(fun?0.9:1));
+      if(pos===1||pos===4)noise(t,0.18,0.016,'highpass',3500,0.7,bgmBus);
       if(inten>=3){
-        const[b0,b1]=BASSN[ch];bass(NOTE[[b0,b0,b1,b0,b0,b1][pos]],t,0.11);
+        const[b0,b1]=BASSN[ch];
+        bass(NOTE[[b0,b0,b1,b0,b0,b1][pos]],t,0.11*((pos===1||pos===4)?funGain:1));
         const counter={Em:[76,71,67,71,76,71],C:[76,72,67,72,76,72],G:[74,71,67,71,74,71],D:[74,69,66,69,74,69]}[ch];
-        wood(counter[pos],t,0.045,bgmBus);
-        if(pos===0||pos===2||pos===3||pos===5)hoofBgm(t,fun&&pos===0?0.038:0.03);
-        if(fun&&pos===3)pluck(NOTE[BASSN[ch][1]]+12,t,0.035,bgmBus);
+        wood(counter[pos],t,0.045*funGain,bgmBus);
+        if(pos===0||pos===2||pos===3||pos===5)hoofBgm(t,(fun&&pos===0?0.038:0.03)*((pos===2||pos===5)?funGain:1));
+        if(fun&&pos===3)pluck(NOTE[BASSN[ch][1]]+12,t,0.035*funGain,bgmBus);
       }else{
         if(pos===0)bass(NOTE[BASSN[ch][0]],t,0.14);
         if(pos===3)bass(NOTE[BASSN[ch][1]],t,0.12);
+        if(inten>=1&&pos===2)bass(NOTE[BASSN[ch][0]],t,0.09*bassGain);
+        if(inten>=1&&pos===5)bass(NOTE[BASSN[ch][1]],t,0.09*bassGain);
         if(pos===0||pos===3)hoofBgm(t,0.03);
       }
       if(fun&&(bar%4===2||bar%4===3)){
         const base=funMine?74:62;
-        if(pos===0)fiddle(base,t,3*eighth,0.085);
-        if(pos===3)fiddle(bar%4===2?base-3:base-5,t,3*eighth,0.085);
-        if(funTheirs&&pos===0)bass(NOTE.E2,t,0.12);
+        if(pos===0)fiddle(base,t,3*eighth,0.085*funGain);
+        if(pos===3)fiddle(bar%4===2?base-3:base-5,t,3*eighth,0.085*funGain);
+        if(funTheirs&&pos===0)bass(NOTE.E2,t,0.12*funGain);
       }else if(inten>=2){
         const mel=melAt(Math.floor(bar/4)%2?BATTLE_MEL_B:BATTLE_MEL_A,s%24);
-        if(mel&&mel[0])fiddle(mel[0],t,mel[1]*eighth,fun?0.085:0.10);
+        if(mel&&mel[0])fiddle(mel[0],t,mel[1]*eighth,inten>=3?0.085*funGain:0.06*leadGain);
       }
     }
   }
@@ -686,7 +705,8 @@ const AudioSys=(()=>{
       if(nextTime<ctx.currentTime-0.25){nextTime=ctx.currentTime+0.08;step=step-(step%24);}
       const eighth=scene==='title'?60/88/2:60/bpm/2;
       while(nextTime<ctx.currentTime+0.12){
-        if(scene==='battle'&&step%6===0){intensity=pendingIntensity;funMine=pendFunMine;funTheirs=pendFunTheirs;
+        if(scene==='battle'&&step%6===0){if(pendingIntensity!==intensity){prevIntensity=intensity;intensity=pendingIntensity;intensityChangeBar=step/6;}
+          funMine=pendFunMine;funTheirs=pendFunTheirs;
           targetBpm=(funMine||funTheirs)?(funMine?120:116):112;
           if(bgmBus)bgmBus.gain.setTargetAtTime((funMine||funTheirs)?0.82:0.9,ctx.currentTime,0.2);}
         if(scene==='battle')bpm+=Math.max(-0.7,Math.min(0.7,targetBpm-bpm));
@@ -750,7 +770,7 @@ const AudioSys=(()=>{
       bgmBus.gain.cancelScheduledValues(t);
       bgmBus.gain.setValueAtTime(bgmBus.gain.value,t);
       bgmBus.gain.linearRampToValueAtTime((s==='title'||s==='battle')?0.9:0,t+0.25);}
-    if(s&&(s==='title'||s==='battle')){intensity=0;pendingIntensity=0;if(on)startScheduler();}
+    if(s&&(s==='title'||s==='battle')){intensity=0;pendingIntensity=0;prevIntensity=0;intensityChangeBar=-1;if(on)startScheduler();}
   }
   function setFunbari(mine,theirs){pendFunMine=!!mine;pendFunTheirs=!!theirs;
     if(!timer){funMine=pendFunMine;funTheirs=pendFunTheirs;targetBpm=(funMine||funTheirs)?(funMine?120:116):112;bpm=targetBpm;}}
@@ -839,7 +859,7 @@ let mode=null; // 'cpu'|'online'|'2p'
 let cpuLevel=2,humanPlayer=0; // cpu戦で人間側
 let state=initialState(),turn=0,actionsLeft=2,gameOver=false,turnCount=1;
 let selectedId=null,preview=null; // preview:{action,result}
-const RULE_VERSION=4;
+const RULE_VERSION=5;
 let drag=null; // ドラッグ操作中 {pointerId,cowId,zone,mode,ready,action,result,...}
 let undoStack=[];let historyCount=new Map();
 let anim=null; // {from:Map id->{x,y,ang},to:...,t0,dur}
@@ -1204,8 +1224,63 @@ function victoryPose(cow,px,ang,now){
   const shake=(6*Math.PI/180)*Math.sin(cycle*Math.PI*2)*(1-t/total);
   return{px:{x:px.x,y:px.y-lift*view.p},ang:ang+shake,opt};
 }
+/* 力1: 牛にブロックされて回れない方向（選択不可表示用） */
+function blockedRotations(cow){
+  if(!cow||cow.strength!==1)return[];
+  const legalDest=new Set(legalActions(state,turn,actionsLeft)
+    .filter(a=>a.cowId===cow.id&&(a.type==='rotF'||a.type==='rotR'))
+    .map(a=>{const rc=a.result.state.cows.find(x=>x.id===cow.id);return rc.rear.q+','+rc.rear.r+','+rc.dir;}));
+  const out=[],arcSeen=new Set(),destSeen=new Set();
+  for(const type of['rotF','rotR'])for(const delta of[1,-1,2,-2,3,-3]){
+    const blocker=rotationBlocker(state,cow,type,delta);
+    if(!blocker)continue;
+    const nd=((cow.dir+delta)%6+6)%6,d=DIRS[nd];
+    const destRear=type==='rotF'?{q:frontOf(cow).q-d.q,r:frontOf(cow).r-d.r}:{q:cow.rear.q,r:cow.rear.r};
+    const destFront={q:destRear.q+d.q,r:destRear.r+d.r};
+    const destKey=destRear.q+','+destRear.r+','+nd;
+    const showDest=inBoard(destRear.q,destRear.r)&&inBoard(destFront.q,destFront.r)
+      &&!legalDest.has(destKey)&&!destSeen.has(destKey);
+    if(showDest)destSeen.add(destKey);
+    const arcKey=type+Math.sign(delta);
+    const showArc=!arcSeen.has(arcKey);arcSeen.add(arcKey);
+    out.push({type,delta,blocker,destRear,destDir:nd,showDest,showArc});
+  }
+  return out;
+}
+function drawBlockedRotations(c,cow,entries,badges){
+  const front=frontOf(cow);
+  for(const e of entries){
+    if(e.showDest){
+      const rf={q:e.destRear.q+DIRS[e.destDir].q,r:e.destRear.r+DIRS[e.destDir].r};
+      const rp=toPx(hexXY(e.destRear.q,e.destRear.r)),fp=toPx(hexXY(rf.q,rf.r));
+      c.save();c.lineCap='round';c.setLineDash([6,5]);
+      c.strokeStyle='rgba(90,90,90,.75)';c.lineWidth=3;
+      c.beginPath();c.moveTo(rp.x,rp.y);c.lineTo(fp.x,fp.y);c.stroke();
+      c.setLineDash([]);
+      const mp=e.type==='rotR'?fp:rp;
+      c.beginPath();c.arc(mp.x,mp.y,6,0,7);c.fillStyle='#fff';c.fill();
+      c.lineWidth=2;c.strokeStyle='#666';c.stroke();c.restore();
+      badges.push(mp);
+    }
+    if(e.showArc){
+      const axis=e.type==='rotR'?cow.rear:front;
+      const start=e.type==='rotR'?front:cow.rear;
+      const ap=toPx(hexXY(axis.q,axis.r)),sp=toPx(hexXY(start.q,start.r));
+      const bp=toPx(hexXY(e.blocker.hole.q,e.blocker.hole.r));
+      const a0=Math.atan2(sp.y-ap.y,sp.x-ap.x),a1=Math.atan2(bp.y-ap.y,bp.x-ap.x);
+      let da=a1-a0;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;
+      if(Math.abs(e.blocker.step)===3)da=Math.sign(e.delta)*Math.PI;
+      c.save();c.setLineDash([2,6]);c.lineCap='round';
+      c.strokeStyle='rgba(255,140,46,.9)';c.lineWidth=3.5;
+      c.beginPath();c.arc(ap.x,ap.y,Math.hypot(sp.x-ap.x,sp.y-ap.y),a0,a0+da,da<0);c.stroke();
+      c.restore();
+      badges.push(bp);
+    }
+  }
+}
 function draw(){
   if(!view.w)return;
+  const blockedBadges=[];
   const c=ctx2;c.clearRect(0,0,view.w,view.h);
   if(flipView()){c.save();c.translate(2*view.cx,2*view.cy);c.scale(-1,-1);
     c.drawImage(boardLayer(),0,0,view.w,view.h);c.restore();}
@@ -1276,6 +1351,17 @@ function draw(){
       c.restore();
     }
   }
+  if(myTurn()&&selectedId&&!preview&&!drag){
+    const cur=state.cows.find(x=>x.id===selectedId);
+    if(cur&&cur.strength===1)drawBlockedRotations(c,cur,blockedRotations(cur),blockedBadges);
+  }
+  if(drag&&drag.mode==='turn'){
+    const cur=state.cows.find(x=>x.id===drag.cowId);
+    if(cur&&cur.strength===1){
+      const type=drag.zone==='front'?'rotR':'rotF';
+      drawBlockedRotations(c,cur,blockedRotations(cur).filter(e=>e.type===type),blockedBadges);
+    }
+  }
   /* ドラッグ中の到達ゴースト */
   if(drag&&drag.result){
     const rc=drag.result.state.cows.find(x=>x.id===drag.cowId);
@@ -1308,9 +1394,16 @@ function draw(){
       const t=Math.min(1,(now-anim.t0)/anim.dur);
       const e=t<0.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
       const f=anim.from[cow.id];
-      let da=pos.ang-f.ang;
-      while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;
-      pos={x:f.x+(pos.x-f.x)*e,y:f.y+(pos.y-f.y)*e,ang:f.ang+da*e};
+      if(anim.arc&&anim.arc.cowId===cow.id){
+        const a=anim.arc.delta*Math.PI/3*e,ax=anim.arc.axis;
+        const dx=f.x-ax.x,dy=f.y-ax.y;
+        pos={x:ax.x+dx*Math.cos(a)-dy*Math.sin(a),
+             y:ax.y+dx*Math.sin(a)+dy*Math.cos(a),ang:f.ang+a};
+      }else{
+        let da=pos.ang-f.ang;
+        while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;
+        pos={x:f.x+(pos.x-f.x)*e,y:f.y+(pos.y-f.y)*e,ang:f.ang+da*e};
+      }
     }
     let px=toPx(pos),ang=flipAng(pos.ang);
     if(drag&&cow.id===drag.cowId&&drag.mode){
@@ -1335,6 +1428,21 @@ function draw(){
       handles:cow.id===selectedId&&!preview&&myTurn(),
       inPasture:PASTURE_SET[1-cow.owner].has(key(f.q,f.r)),
       funbari:!gameOver&&funbariOf(ds)[cow.owner]},pose.opt));
+  }
+  { /* ブロック✕バッジは牛の上層に */
+    const seenB=new Set();
+    for(const bp of blockedBadges){
+      const k=Math.round(bp.x)+','+Math.round(bp.y);if(seenB.has(k))continue;seenB.add(k);
+      const r=Math.max(7,view.p*0.16);
+      c.save();c.beginPath();c.arc(bp.x,bp.y,r,0,7);
+      c.fillStyle='#fff8e8';c.fill();c.lineWidth=2.5;c.strokeStyle='#ff8c2e';c.stroke();
+      c.strokeStyle='#c0392b';c.lineWidth=2.5;c.lineCap='round';
+      const d=r*0.45;
+      c.beginPath();
+      c.moveTo(bp.x-d,bp.y-d);c.lineTo(bp.x+d,bp.y+d);
+      c.moveTo(bp.x+d,bp.y-d);c.lineTo(bp.x-d,bp.y+d);
+      c.stroke();c.restore();
+    }
   }
   if(anim&&now-anim.t0>=anim.dur)anim=null;
   if(anim||(victory&&(victory.phase==='celebrating'||
@@ -1383,10 +1491,19 @@ function refreshUI(){
   else $('msg').textContent=(turn===0?'赤':'青')+'の番';
   draw();
 }
-function snapshotAnim(fromState){
+function snapshotAnim(fromState,action){
   const from={};
   for(const c of fromState.cows)from[c.id]=cowXY(c);
-  anim={from,t0:performance.now(),dur:380};
+  let arc=null,dur=380;
+  if(action&&(action.type==='rotF'||action.type==='rotR')&&Number.isInteger(action.delta)&&action.delta!==0){
+    const cow=fromState.cows.find(c=>c.id===action.cowId);
+    if(cow){
+      const axis=action.type==='rotR'?cow.rear:frontOf(cow);
+      arc={cowId:cow.id,axis:hexXY(axis.q,axis.r),delta:action.delta};
+      dur=380+110*(Math.abs(action.delta)-1);
+    }
+  }
+  anim={from,t0:performance.now(),dur,arc};
 }
 function recordHistory(){
   const k=stateKey(state,turn,actionsLeft);
@@ -1402,7 +1519,7 @@ function updateAudioFromState(prevState,opts){
   opts=opts||{};
   const fb=funbariOf(state),prev=prevState?funbariOf(prevState):[false,false];
   const heads=[headsInPasture(state,0),headsInPasture(state,1)];
-  AudioSys.setIntensity(Math.max(...heads)>=3?3:Math.max(...heads)>=1?2:1);
+  AudioSys.setIntensity(Math.min(3,Math.max(...heads))); /* 侵入数=段階。減れば戻る */
   const persp=perspectivePlayer();
   if(persp>=0)AudioSys.setFunbari(fb[persp],fb[1-persp]);
   else AudioSys.setFunbari(fb[0]||fb[1],false);
@@ -1660,7 +1777,7 @@ function doAction(action,actor,fromNet){
   const cowBefore=before.cows.find(c=>c.id===action.cowId);
   const headsBefore=headsInPasture(before,actor);
   state=r.state;preview=null;
-  snapshotAnim(before);
+  snapshotAnim(before,action);
   const effBefore=effectiveStrength(cowBefore,before);
   const funSting=funbariOf(state).some((v,i)=>v&&!funbariOf(before)[i]);
   if(r.events.pushedId){
@@ -1753,6 +1870,16 @@ function updateDrag(pt){
     drag.angleChange+=normAngle(a1-drag.lastRawAngle);
     const maxAng=(cow.strength===1?Math.PI:Math.PI/3)+0.35;
     drag.angleChange=Math.max(-maxAng,Math.min(maxAng,drag.angleChange));
+    if(cow.strength===1){ /* 牛に当たって止まる: ブロック姿勢の手前で上限 */
+      const type=drag.zone==='front'?'rotR':'rotF';
+      for(const sign of[1,-1]){
+        const blocker=rotationBlocker(state,cow,type,sign*3);
+        if(!blocker)continue;
+        const limit=(Math.abs(blocker.step)-0.5)*Math.PI/3+10*Math.PI/180;
+        if(sign>0)drag.angleChange=Math.min(drag.angleChange,limit);
+        else drag.angleChange=Math.max(drag.angleChange,-limit);
+      }
+    }
     drag.lastRawAngle=a1;
   }else{
     /* 中央をつかんでも横振りで回せる: 近い側の反対を軸にする */
@@ -1760,7 +1887,7 @@ function updateDrag(pt){
       drag.zone=drag.perp>0?'front':'rear';
       const axis=dragAxisPx(cow,drag.zone);
       drag.lastRawAngle=Math.atan2(pt.y-axis.y,pt.x-axis.x);
-      drag.angleChange=drag.perp>0?0.18:-0.18;
+      drag.angleChange=0.18; /* どちらの横振りも delta 正方向に中心が動く */
     }else drag.angleChange=0;
   }
   if(disp<8){drag.mode=null;drag.angleChange=0;drag.clampedAngle=0;}
@@ -1773,7 +1900,7 @@ function updateDrag(pt){
   if(drag.mode==='turn'&&drag.proj>=0.45&&Math.abs(drag.angleChange)<0.15)drag.mode='forward';
   else if(drag.mode==='forward'&&drag.zone!=='mid'&&Math.abs(drag.angleChange)>=0.5&&drag.proj<0.2)drag.mode='turn';
   else if(drag.mode==='backward'&&drag.proj>-0.08)drag.mode=null;
-  drag.ready=false;drag.action=null;drag.result=null;drag.illegal=false;
+  drag.ready=false;drag.action=null;drag.result=null;drag.illegal=false;drag.blockReason=null;
   if(drag.mode==='forward'){
     const plain=applyAction(state,turn,{cowId:cow.id,type:'forward'},actionsLeft);
     if(plain){drag.action={cowId:cow.id,type:'forward'};drag.result=plain;
@@ -1788,15 +1915,22 @@ function updateDrag(pt){
   }else if(drag.mode==='turn'){
     const maxD=cow.strength===1?3:1;
     drag.clampedAngle=Math.max(-maxD*Math.PI/3,Math.min(maxD*Math.PI/3,drag.angleChange));
-    let delta=Math.round(drag.clampedAngle/(Math.PI/3));
-    if(delta===-3)delta=3;
+    const delta=Math.round(drag.clampedAngle/(Math.PI/3));
     if(delta!==0){
       const a={cowId:cow.id,type:drag.zone==='front'?'rotR':'rotF',delta};
       const r=applyAction(state,turn,a,actionsLeft);
       if(r){drag.action=a;drag.result=r;drag.ready=true;}
-      else drag.illegal=true;
+      else{drag.illegal=true;
+        const blocker=cow.strength===1?rotationBlocker(state,cow,a.type,delta):null;
+        if(blocker)drag.blockReason=blocker.isFinal?'そこに牛がいて回れない':'途中に牛がいて回れない';
+      }
     }
   }
+  if(drag.illegal&&drag.blockReason&&!drag.blockSounded){
+    AudioSys.se('pushFail');drag.blockSounded=true;
+    if(navigator.vibrate)try{navigator.vibrate(20)}catch(e){}
+  }
+  if(!drag.illegal)drag.blockSounded=false;
   const msg=$('msg');
   if(drag.ready&&drag.result&&drag.result.events.pushedId){
     const vc=state.cows.find(c=>c.id===drag.result.events.pushedId);
@@ -1807,7 +1941,7 @@ function updateDrag(pt){
     msg.textContent='↻ '+Math.abs(Math.round(drag.clampedAngle*180/Math.PI))+'°'+(cow.strength===1?'（力1は自由）':'')+' 離して決定';
   else if(drag.ready&&drag.mode==='backward')msg.textContent='後退（2回ぶん）離して決定';
   else if(drag.ready)msg.textContent='✓ 離して決定';
-  else if(drag.illegal)msg.textContent=drag.mode==='backward'&&actionsLeft<2?'後退は2回ぶん':'そこは動けない';
+  else if(drag.illegal)msg.textContent=drag.blockReason||(drag.mode==='backward'&&actionsLeft<2?'後退は2回ぶん':'そこは動けない');
   else if(drag.mode==='turn')
     msg.textContent='↻ '+Math.abs(Math.round((drag.clampedAngle||0)*180/Math.PI))+'°'+(cow.strength===1?'（力1は自由）':'');
   else if(drag.mode==='forward')msg.textContent='前へ…';
@@ -1831,7 +1965,7 @@ function finishDrag(e,cancelled){
     return;
   }
   if(!cancelled&&d.illegal){AudioSys.se('pushFail');
-    toast(d.mode==='backward'&&actionsLeft<2?'後退は2回ぶん':'そこは動けない');}
+    toast(d.blockReason||(d.mode==='backward'&&actionsLeft<2?'後退は2回ぶん':'そこは動けない'));}
   refreshUI();
 }
 cv.addEventListener('pointerup',e=>{victoryPointers.delete(e.pointerId);finishDrag(e,false);});
@@ -1847,7 +1981,7 @@ function startDrag(e,cow,pt){
   const zone=hit.along>view.p*0.18?'front':hit.along<-view.p*0.18?'rear':'mid';
   drag={pointerId:e.pointerId,cowId:cow.id,zone,startPt:pt,curPt:pt,
     mode:null,proj:0,perp:0,angleChange:0,clampedAngle:0,lastRawAngle:undefined,
-    ready:false,action:null,result:null,illegal:false};
+    ready:false,action:null,result:null,illegal:false,blockReason:null,blockSounded:false};
   try{cv.setPointerCapture(e.pointerId);}catch(err){}
   draw();return true;
 }
@@ -1883,6 +2017,28 @@ cv.addEventListener('pointerdown',e=>{
     }
     /* 自牛の上ならドラッグ優先のため、マーカーが牛中心から離れている時だけ */
     const curHit=state.cows.some(x=>x.owner===turn&&cowHit(pt,x));
+    /* 回れない行き先（グレー破線）・✕バッジのタップ: 理由を出す。
+       行き先中心が自牛の当たり判定内にあるため、距離比較で優先順位を決める */
+    const selCow=state.cows.find(x=>x.id===selectedId);
+    if(selCow&&selCow.strength===1){
+      let bb=null,bbD=1e9;
+      for(const e of blockedRotations(selCow)){
+        const targets=[];
+        if(e.showDest)targets.push(toPx(cowXY({rear:e.destRear,dir:e.destDir})));
+        if(e.showArc)targets.push(toPx(hexXY(e.blocker.hole.q,e.blocker.hole.r)));
+        for(const gp of targets){
+          const d=Math.hypot(gp.x-pt.x,gp.y-pt.y);
+          if(d<bbD){bbD=d;bb=e;}
+        }
+      }
+      const selPx=toPx(cowXY(selCow));
+      const selD=Math.hypot(selPx.x-pt.x,selPx.y-pt.y);
+      if(bb&&bbD<view.p*0.42&&bbD<bestD&&bbD<selD){
+        AudioSys.se('pushFail');
+        toast(bb.blocker.isFinal?'そこに牛がいて回れない':'途中に牛がいて回れない');
+        return;
+      }
+    }
     if(best&&bestD<view.p*0.42&&!curHit){
       preview={action:{cowId:best.cowId,type:best.type,delta:best.delta,pushMode:best.pushMode},result:best.result};
       AudioSys.se('button');refreshUI();return;
@@ -2088,7 +2244,7 @@ function applyNetState(msg){
   const prevHeads=[headsInPasture(before,0),headsInPasture(before,1)];
   state=msg.state;turn=msg.turn;actionsLeft=msg.actionsLeft;turnCount=msg.turnCount||turnCount;
   preview=null;
-  snapshotAnim(before);
+  snapshotAnim(before,msg.lastAction);
   if(msg.lastAction){
     const cow=before.cows.find(c=>c.id===msg.lastAction.cowId);
     if(cow){
