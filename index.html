@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>MOU-MOU ― 牛の縄張り争い</title>
+<title>MOO-MOO ― 牛の縄張り争い</title>
 <meta name="description" content="力1〜4の木の牛が押し合う。相手の牧草地帯に全員の頭を入れよう。">
 <link rel="icon" href="icon-512.png">
 <link rel="apple-touch-icon" href="icon-512.png">
@@ -17,8 +17,15 @@ button{font-family:inherit;cursor:pointer;border:none}
  background:repeating-linear-gradient(93deg,rgba(190,150,95,.10) 0 3px,transparent 3px 46px),linear-gradient(#f7e8cb,#eed9b4)}
 /* ---------- title / menu ---------- */
 .screen{touch-action:none;overscroll-behavior:none;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;overflow:hidden}
-.logo{font-size:clamp(44px,13vw,72px);font-weight:900;letter-spacing:1px;line-height:1;text-shadow:0 3px 0 rgba(90,60,35,.25)}
+.logo{font-size:clamp(44px,13vw,72px);font-weight:900;letter-spacing:0;line-height:1;text-shadow:0 3px 0 rgba(90,60,35,.25)}
 .logo .r{color:#cd3e48}.logo .b{color:#2b5c80}
+/* MOO-MOO ロゴA案: OOの瞳・にらみ合い（2026-12-21） */
+.logo .r{--look:.05em}
+.logo .b{--look:-.05em}
+.logo .o{position:relative;display:inline-block;margin-left:.017em}
+.logo .o+.o{margin-left:-.017em}
+.logo .hy{margin:0 .05em}
+.logo .o::after{content:"";position:absolute;left:50%;top:50%;width:.183em;height:.183em;border-radius:50%;pointer-events:none;transform:translate(calc(-50% + var(--look,0em)),calc(-50% + .05em));background:radial-gradient(circle at 35% 32%,#fff8e8 0 16%,#5a3c23 17% 100%)}
 .subtitle{font-size:18px;font-weight:700;letter-spacing:6px;color:#82603c}
 #titleCv{width:min(74vw,330px);height:min(74vw,330px)}
 .bigbtn{width:min(78vw,300px);min-height:58px;border-radius:29px;font-size:21px;font-weight:800;color:#fffaf0;background:#cd3e48;box-shadow:0 4px 0 #96242e;padding:10px 18px}
@@ -153,7 +160,7 @@ button{font-family:inherit;cursor:pointer;border:none}
 <div id="app">
   <!-- gate -->
   <div id="gate" class="screen">
-    <div class="logo"><span class="r">MOU</span>-<span class="b">MOU</span></div>
+    <div class="logo"><span class="r">M<span class="o">O</span><span class="o">O</span></span><span class="hy">-</span><span class="b">M<span class="o">O</span><span class="o">O</span></span></div>
     <div class="subtitle">牛の縄張り争い</div>
     <canvas id="titleCv" width="720" height="840"></canvas>
     <div class="tapmsg">タップして入る</div>
@@ -162,7 +169,7 @@ button{font-family:inherit;cursor:pointer;border:none}
 
   <!-- menu -->
   <div id="menu" class="screen hidden">
-    <div class="logo"><span class="r">MOU</span>-<span class="b">MOU</span></div>
+    <div class="logo"><span class="r">M<span class="o">O</span><span class="o">O</span></span><span class="hy">-</span><span class="b">M<span class="o">O</span><span class="o">O</span></span></div>
     <div class="subtitle">牛の縄張り争い</div>
     <button class="bigbtn" id="btnCpu">🐄 CPUと対戦</button>
     <button class="bigbtn blue" id="btnOnline">🌐 オンライン対戦</button>
@@ -172,7 +179,7 @@ button{font-family:inherit;cursor:pointer;border:none}
       <button class="iconbtn" id="soundBtnMenu" aria-label="音">🔊</button>
     </div>
     <div class="footer">
-      <span id="menuCount">👥 —</span>　・　<a href="mailto:november11@muse.ai?subject=MOU-MOU">✉️ お問い合わせ</a><br>
+      <span id="menuCount">👥 —</span>　・　<a href="mailto:november11@muse.ai?subject=MOO-MOO">✉️ お問い合わせ</a><br>
       made with <a href="https://muse.ai" target="_blank" rel="noopener">Muse</a>
       招待コード <b>QAKRNR</b> <button class="copybtn" id="inviteCopy">コピー</button><br>
       credit: ryuichi umeda
@@ -281,7 +288,7 @@ const $=id=>document.getElementById(id);
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},
  set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 /*LOGIC-START*/
-/* ===== MOU-MOU ルールエンジン（純粋関数・テスト対象） =====
+/* ===== MOO-MOO ルールエンジン（純粋関数・テスト対象） =====
    盤: 軸座標(q,r) |q|<=4,|r|<=4,|q+r|<=4 の61穴。
    方向: 0北 1北東 2南東 3南 4南西 5北西。
    牛: {id,owner(0赤/1青),strength1-4,rear:{q,r},dir} 前脚=rear+dir。
@@ -2458,7 +2465,7 @@ $('btnShareInvite').onclick=()=>{
   if(shareBusy||!NET||!/^\d{3}$/.test(String(NET.code||'')))return;
   const host=NET.authority?NET.name:(NET.oppName||(inviteParams&&inviteParams.host)||'');
   const url=location.origin+location.pathname+'?room='+NET.code+'&host='+encodeURIComponent(host);
-  const data={title:'MOU-MOU',text:(host?host+'さんの部屋':'MOU-MOUの部屋')+'（コード '+NET.code+'）で対戦しよう！',url};
+  const data={title:'MOO-MOO',text:(host?host+'さんの部屋':'MOO-MOOの部屋')+'（コード '+NET.code+'）で対戦しよう！',url};
   if(navigator.share&&(!navigator.canShare||navigator.canShare(data))){
     shareBusy=true;
     navigator.share(data).then(()=>{shareBusy=false},e=>{shareBusy=false;if(!e||e.name!=='AbortError')$('btnCopyInvite').click()});
