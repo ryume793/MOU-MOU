@@ -34,6 +34,23 @@ button{font-family:inherit;cursor:pointer;border:none}
 .copybtn{font-size:11px;border-radius:10px;padding:2px 8px;background:#fff8e8;border:1px solid #b08a5a;color:#5a3c23}
 .tapmsg{font-size:19px;font-weight:800;animation:pulse 1.4s infinite}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+/* タイトルA: 盤を大きく・原作木工 */
+#gate{gap:0}
+#gate>*{flex:none}
+#gate .logo{font-size:clamp(48px,15.4vw,60px);white-space:nowrap}
+#gate .subtitle{margin-top:10px;line-height:1.35;text-indent:6px}
+#titleCv{width:min(92vw,360px,calc((100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 300px)*6/7));height:auto;aspect-ratio:6/7;margin-top:52px}
+#gate .tapmsg{margin-top:28px;width:min(236px,72vw);height:56px;display:flex;align-items:center;justify-content:center;background:#fff8e8;border:2px solid #b08a5a;border-radius:28px;box-shadow:0 3px 0 #d6be96;color:#5a3c23;font-size:20px;font-weight:800;letter-spacing:2px;text-indent:2px;pointer-events:none;animation:pulseSoft 1.6s infinite}
+@keyframes pulseSoft{0%,100%{opacity:1}50%{opacity:.82}}
+#gate:active .tapmsg{transform:scale(.97)}
+#gate .footer{margin-top:16px;padding:0;font-size:12px;line-height:1.6}
+@media (prefers-reduced-motion:reduce){#gate .tapmsg{animation:none}}
+@media (orientation:portrait) and (max-height:700px){
+ #gate .logo{font-size:clamp(44px,13vw,52px)}
+ #titleCv{margin-top:20px;width:min(92vw,360px,calc((100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 252px)*6/7))}
+ #gate .tapmsg{margin-top:18px}
+ #gate .footer{margin-top:8px}
+}
 /* ---------- game ---------- */
 #gameScreen{touch-action:none;overscroll-behavior:none;flex:1;display:flex;flex-direction:column;min-height:0}
 .bar{min-height:52px;display:flex;align-items:center;gap:10px;padding:4px 14px}
@@ -89,6 +106,12 @@ button{font-family:inherit;cursor:pointer;border:none}
  #resultPill{padding:7px 22px 9px}
  #controls.result{flex-direction:column;flex-wrap:nowrap}
  .resultbtn{width:100%;min-height:46px}.resultbtn.primary{min-width:0}
+ #gate{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:20px;row-gap:10px;grid-template-areas:"logo board" "sub board" "tap board" "foot board";align-content:center;justify-items:center;padding:8px 16px}
+ #gate .logo{grid-area:logo;font-size:52px}
+ #gate .subtitle{grid-area:sub;margin-top:0;font-size:18px}
+ #titleCv{grid-area:board;margin-top:0;align-self:center;width:auto;height:min(calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 28px),calc(38vw*7/6))}
+ #gate .tapmsg{grid-area:tap;margin-top:0;height:52px}
+ #gate .footer{grid-area:foot;margin-top:0}
 }
 /* ---------- panels ---------- */
 .overlay{touch-action:none;overscroll-behavior:none;position:fixed;inset:0;background:rgba(60,40,20,.45);display:flex;align-items:center;justify-content:center;padding:18px;z-index:20}
@@ -109,7 +132,7 @@ button{font-family:inherit;cursor:pointer;border:none}
   <div id="gate" class="screen">
     <div class="logo"><span class="r">MOU</span>-<span class="b">MOU</span></div>
     <div class="subtitle">牛の縄張り争い</div>
-    <canvas id="titleCv" width="660" height="660"></canvas>
+    <canvas id="titleCv" width="720" height="840"></canvas>
     <div class="tapmsg">タップして入る</div>
     <div class="footer"><span id="gateCount">👥 —</span> ・ ryuichi umeda</div>
   </div>
@@ -2219,7 +2242,8 @@ $('btnShare').onclick=async()=>{
 function enterMenu(){
   AudioSys.unlock();AudioSys.setScene('title');show('menu');
 }
-$('gate').addEventListener('pointerdown',enterMenu,{once:true});
+/* clickで遷移: pointerdownだと指を離した際の互換clickがmenuボタンに貫通する */
+$('gate').addEventListener('click',enterMenu,{once:true});
 document.querySelectorAll('[data-back]').forEach(b=>b.onclick=()=>{
   AudioSys.se('button');if(NET)leaveRoom(false);mode=null;show('menu');});
 $('btnCpu').onclick=()=>{AudioSys.se('button');show('cpuMenu');};
@@ -2290,14 +2314,19 @@ if(window.visualViewport){
   });
 }
 
-/* タイトル画（デザインA案の盤＋押し合う牛をコード描画） */
+/* タイトル画（タイトルA: 盤を大きく・原作木工。赤3・青4が中央で押し合う） */
 (function drawTitle(){
   const c=$('titleCv').getContext('2d');
-  const p=60,cx=330,cy=330;
-  drawBoard(c,660,660,p,cx,cy,true);
-  /* 中央で押し合う2頭 */
-  drawCow(c,{owner:0,strength:3},cx-0.62*p,cy+0.35*p,-Math.PI/2+0.5,p*1.55,{});
-  drawCow(c,{owner:1,strength:4},cx+0.62*p,cy-0.35*p,Math.PI/2+0.5,p*1.55,{});
+  const p=83,cx=360,cy=420;
+  drawBoard(c,720,840,p,cx,cy,true);
+  drawCow(c,{owner:0,strength:3},cx-92,cy+64,-52*Math.PI/180,116,{});
+  drawCow(c,{owner:1,strength:4},cx+92,cy-64,128*Math.PI/180,116,{});
+  /* 押し合いの星 */
+  c.save();c.strokeStyle='#e8a01e';c.lineWidth=6.4;c.lineCap='round';c.beginPath();
+  for(const a of[-90,-35,35,90,145,-145]){const r=a*Math.PI/180;
+    c.moveTo(cx+10.8*Math.cos(r),cy+10.8*Math.sin(r));
+    c.lineTo(cx+24*Math.cos(r),cy+24*Math.sin(r));}
+  c.stroke();c.restore();
 })();
 /* 遊んだ人数 */
 (function initCounter(){
@@ -2310,7 +2339,7 @@ if(window.visualViewport){
   call('app_hit').then(showN).catch(()=>call('app_get').then(showN).catch(()=>{}));
 })();
 if(inviteParams){/* 招待リンク: ゲート後にオンラインへ */
-  $('gate').addEventListener('pointerdown',()=>setTimeout(openOnline,50),{once:true});
+  $('gate').addEventListener('click',()=>setTimeout(openOnline,50),{once:true});
 }
 </script>
 </body>
