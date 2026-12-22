@@ -120,6 +120,7 @@ button{font-family:inherit;cursor:pointer;border:none}
 .pips{display:flex;gap:7px}
 .pip{width:19px;height:19px;border-radius:50%;background:#d8c49c;border:2px solid #b08a5a}
 .pip.on{background:#ffd94d}.pip.warn{outline:3px solid #ff8c2e;outline-offset:1px}
+.ctlbtn.warn{outline:3px solid #ff8c2e;outline-offset:2px}
 .funpill{width:34px;flex:none;text-align:center;font-size:13px;font-weight:900;color:#b35c00;background:#fff3d6;border:2px solid #e8b81e;border-radius:12px;padding:2px 0;visibility:hidden}.funpill.on{visibility:visible}
 .ctlbtn{min-height:56px;border-radius:28px;padding:8px 22px;font-size:19px;font-weight:800;background:#fff8e8;color:#5a3c23;border:2px solid #b08a5a;white-space:nowrap;flex:none}
 .ctlbtn.primary{background:#cd3e48;color:#fffaf0;border:none;box-shadow:0 4px 0 #96242e;min-width:150px}
@@ -305,6 +306,7 @@ button{font-family:inherit;cursor:pointer;border:none}
     <div class="ic">🔥</div><div>相手の頭が自分の牧草地に<b>3匹</b>入ったら<b>ふんばり！</b>自分の全牛の力が<b>+1</b>、音楽も変わる。</div>
     <div class="ic">🐂</div><div><b>強い</b>牛はどこからでも、<b>同じ力</b>は正面以外、<b>弱い</b>牛は後ろ半分（真後ろ・後足側の横）から押せる。</div>
     <div class="ic">🚫</div><div>押した先が盤の外・他の牛で塞がっていると押せない。連鎖押しもなし。</div>
+    <div class="ic">🪤</div><div>自分の牧草地で<b>相手に接して囲まれ、動けなくなったら負け</b>（自分の番が終わった時）。攻め込んだ牛は大丈夫。赤リングの牛は<b>救出！</b></div>
   </div>
   <p style="text-align:center"><button class="bigbtn" id="helpClose">わかった</button></p>
 </div></div>
@@ -496,6 +498,60 @@ function legalActions(state,player,actionsLeft){
   return out;
 }
 function headsInPasture(state,player){return headsInPastureRaw(state,player);}
+/* 陣地囲み: 頭が自分の草地内にあり、相手の牛に接していて、合法手ゼロの牛。
+   合法手は2行動分（後退含む）で数える。攻め込んだ牛（頭が相手草地）は対象外。
+   判定は「その牛の持ち主の番が終わった時」だけ（番の途中で救出できればセーフ）。 */
+function cowLegalCount(state,cow,cap){
+  cap=cap||3;
+  const deltas=cow.strength===1?[1,-1,2,-2,3,-3]:[1,-1];
+  const cand=[{cowId:cow.id,type:'forward'},{cowId:cow.id,type:'backward'}];
+  for(const t of['rotF','rotR'])for(const d of deltas)cand.push({cowId:cow.id,type:t,delta:d});
+  const seen=new Set();let n=0;
+  for(const a of cand){
+    const r=applyAction(state,cow.owner,a,2);if(!r)continue;
+    const rc=r.state.cows.find(x=>x.id===cow.id);
+    const k=rc.rear.q+','+rc.rear.r+','+rc.dir+'#'+(r.events.pushedId||'');
+    if(seen.has(k))continue;seen.add(k);
+    if(++n>=cap)return n;
+  }
+  return n;
+}
+function adjacentToOpponent(state,cow){
+  const legs=[cow.rear,frontOf(cow)];
+  for(const other of state.cows){
+    if(other.owner===cow.owner)continue;
+    for(const a of legs)for(const b of[other.rear,frontOf(other)])
+      if(hexDist(a,b)===1)return true;
+  }
+  return false;
+}
+function trappedHomeCows(state,player){
+  return state.cows.filter(cow=>{
+    if(cow.owner!==player)return false;
+    const f=frontOf(cow);
+    if(!PASTURE_SET[player].has(key(f.q,f.r)))return false;
+    if(!adjacentToOpponent(state,cow))return false;
+    return cowLegalCount(state,cow,1)===0;
+  });
+}
+/* 警告用: 陣地内で相手に接し、合法手が少ない牛（0=救出必須、1〜2=薄い警告） */
+const dangerCache=new Map();
+function homeDangerCows(state,player){
+  const cacheKey=state.cows.map(c=>c.id+','+c.owner+','+c.strength+','+c.rear.q+','+c.rear.r+','+c.dir).join('|')+'#'+player;
+  if(dangerCache.has(cacheKey))return dangerCache.get(cacheKey);
+  const out=[];
+  for(const cow of state.cows){
+    if(cow.owner!==player)continue;
+    const f=frontOf(cow);
+    if(!PASTURE_SET[player].has(key(f.q,f.r)))continue;
+    if(!adjacentToOpponent(state,cow))continue;
+    const n=cowLegalCount(state,cow);
+    if(n<=2)out.push({cow,count:n});
+  }
+  if(dangerCache.size>4000)dangerCache.clear();
+  dangerCache.set(cacheKey,out);
+  return out;
+}
 function winnerOf(state){
   const a=headsInPasture(state,0)===4,b=headsInPasture(state,1)===4;
   if(a&&b)return -2;
@@ -514,6 +570,10 @@ function evaluate(state,player){
   if(w===1-player)return -100000;
   let s=0;
   s+=(headsInPasture(state,player)-headsInPasture(state,1-player))*900;
+  /* 陣地囲み: 相手の陣地牛を止めるのは大きな脅威、自分の陣地牛が止まるのは危険。
+     ただし番終了判定なので、ここでは終局級ではなく強い評価に留める */
+  for(const d of homeDangerCows(state,1-player))s+=d.count===0?2600:(3-d.count)*90;
+  for(const d of homeDangerCows(state,player))s-=d.count===0?2600:(3-d.count)*90;
   const fb=funbariOf(state);s+=(fb[player]?150:0)-(fb[1-player]?150:0);
   for(const c of state.cows){
     const f=frontOf(c),target=PASTURE[1-c.owner];
@@ -546,27 +606,39 @@ function cpuChooseTurn(state,player,level,historyKeys){
   const combos=turnCombos(state,player);
   const scored=combos.map(c=>{
     let sc=evaluate(c.state,player);
+    /* 番終了時点で自分の陣地牛が囲まれていたら即負け。最優先で避ける */
+    if(trappedHomeCows(c.state,player).length)sc-=1000000;
+    /* 相手の陣地牛を止めれば相手は次の番で救出必須。最優先で狙う */
+    if(trappedHomeCows(c.state,1-player).length)sc+=20000;
     for(const a of c.actions)if(a.type==='backward')sc-=40;
     for(const e of c.events)if(e&&e.pushedId)sc+=e.pushMode==='swing'?35:25;
     if(historyKeys&&historyKeys.has(stateKey(c.state,1-player,2)))sc-=260; // 反復回避
     return{c,sc};
   }).sort((a,b)=>b.sc-a.sc);
+  /* 救出できる手がある限り、囲まれ負けの手は候補から外す（ランダム選択で自滅しない） */
+  const safeScored=scored.filter(x=>!trappedHomeCows(x.c.state,player).length);
+  const pool=safeScored.length?safeScored:scored;
   if(level===1){
-    if(Math.random()<0.35)return scored[Math.floor(Math.random()*Math.min(scored.length,14))].c;
-    return scored[Math.floor(Math.random()*Math.min(scored.length,5))].c;
+    if(Math.random()<0.35)return pool[Math.floor(Math.random()*Math.min(pool.length,14))].c;
+    return pool[Math.floor(Math.random()*Math.min(pool.length,5))].c;
   }
-  if(level===2)return scored[Math.floor(Math.random()*Math.min(scored.length,3))].c;
+  if(level===2)return pool[Math.floor(Math.random()*Math.min(pool.length,3))].c;
   /* level3: 上位候補に相手の最善応手を当てる */
   let best=null,bestVal=-Infinity;
-  for(const{c,sc}of scored.slice(0,14)){
+  for(const{c,sc}of pool.slice(0,14)){
     if(winnerOf(c.state)===player)return c;
+    if(trappedHomeCows(c.state,player).length)continue; /* 即負け手は選ばない */
     const replies=turnCombos(c.state,1-player);
     let worst=Infinity;
-    for(const r of replies){const v=evaluate(r.state,player);if(v<worst)worst=v;}
+    for(const r of replies){
+      /* 相手の番終了時に相手の陣地牛が囲まれていれば相手の負け */
+      const v=trappedHomeCows(r.state,1-player).length?100000:evaluate(r.state,player);
+      if(v<worst)worst=v;
+    }
     const val=worst+sc*0.02;
     if(val>bestVal){bestVal=val;best=c;}
   }
-  return best||scored[0].c;
+  return best||pool[0].c;
 }
 
 /* ===== 初期配置（純粋関数） =====
@@ -751,6 +823,7 @@ const AudioSys=(()=>{
   let on=store.get('mouMouAudioOn')!=='0';
   let scene=null,intensity=0,pendingIntensity=0,prevIntensity=0,intensityChangeBar=-1,step=0,nextTime=0,timer=null,loopCount=0,lastMoo=0;
   let funMine=false,funTheirs=false,pendFunMine=false,pendFunTheirs=false,bpm=112,targetBpm=112,lastFunSting=0;
+  let lastRescueWarn={mine:-99,theirs:-99}; /* performance.now()基準。0だと開始直後10秒抑制されてしまう */
   let setupWaiting=false,setupIdleSince=0,lastSetupSe={};
   const mf=m=>440*Math.pow(2,(m-69)/12);
   const NOTE={E2:40,G2:43,A2:45,B2:47,C3:48,D3:50,E3:52,F3:53,Fs3:54,G3:55,A3:57,B3:59,C4:60,D4:62,E4:64,F4:65,G4:67,A4:69,B4:71,C5:72,D5:74,E5:76,G5:79};
@@ -990,7 +1063,16 @@ const AudioSys=(()=>{
     if(!ctx||!on||ctx.state!=='running'||document.hidden)return;
     cancelResult();
     resultBus=ctx.createGain();resultBus.gain.value=1;resultBus.connect(master);
-    const bus=resultBus,t=ctx.currentTime+0.01;opts=opts||{};
+    const bus=resultBus;opts=opts||{};
+    /* 陣地囲み決着: 柵が閉まるモチーフを既存曲の前に差し込む（resultBus経由で即止まる） */
+    const off=(opts.reason==='surrounded'&&kind!=='replay')?0.58:0;
+    const t=ctx.currentTime+0.01+off;
+    if(off){
+      const notes=kind==='lose'?[64,59,52]:[67,64,59];
+      notes.forEach((m,i)=>wood(m,t-off+i*0.14,kind==='lose'?0.055:0.06,bus));
+      hoof(t-off+0.28,kind==='lose'?0.06:0.07,4,bus);
+      noise(t-off+0.28,0.22,0.02,'lowpass',700,0.7,bus);
+    }
     const cows=opts.cows||[];
     for(const cow of cows){
       const d=(cow.delay||0)/1000;
@@ -1007,18 +1089,18 @@ const AudioSys=(()=>{
       fiddle(74,t,0.42,0.08,bus);fiddle(71,t+0.42,0.42,0.08,bus);fiddle(67,t+0.84,0.75,0.08,bus);
       [52,55,59,64].forEach((m,i)=>pluck(m,t+0.42+i*0.012,0.045,bus));
       [55,59,62,67].forEach((m,i)=>pluck(m,t+0.84+i*0.012,0.05,bus));
-      [4,3,2,1].forEach((str,i)=>moo(str,[0.05,0.045,0.04,0.035][i],0.84+i*0.14,bus,true));
+      [4,3,2,1].forEach((str,i)=>moo(str,[0.05,0.045,0.04,0.035][i],off+0.84+i*0.14,bus,true));
       [79,74,71].forEach((m,i)=>wood(m,t+1.76+i*0.12,0.045,bus));
     }else if(kind==='lose'){
       fiddle(71,t,0.5,0.07,bus);fiddle(67,t+0.5,0.5,0.07,bus);fiddle(64,t+1.0,1.0,0.07,bus);
       pluck(52,t,0.045,bus);pluck(48,t+0.5,0.045,bus);pluck(47,t+1.0,0.045,bus);
-      moo(4,0.04,0.9,bus,true);
+      moo(4,0.04,off+0.9,bus,true);
     }else if(opts.simultaneous){
       [67,71,74].forEach((m,i)=>wood(m,t+i*0.12,0.05,bus));
-      moo(2,0.04,0.45,bus,true);moo(2,0.04,0.65,bus,true);
+      moo(2,0.04,off+0.45,bus,true);moo(2,0.04,off+0.65,bus,true);
     }else{
       wood(67,t,0.05,bus);wood(64,t+0.18,0.05,bus);
-      moo(2,0.035,0.4,bus,true);
+      moo(2,0.035,off+0.4,bus,true);
     }
   }
   function setScene(s){
@@ -1100,6 +1182,19 @@ const AudioSys=(()=>{
     }
     else if(name==='funbariOff'){[74,71,67].forEach((m,i)=>wood(m,t+i*0.1,0.05));
       noise(t,0.3,0.014,'highpass',3500,0.7);}
+    else if(name==='rescueWarn'){
+      const side=opt.side==='theirs'?'theirs':'mine';
+      const nowS=performance.now()/1000;
+      if(nowS-lastRescueWarn[side]<10)return; /* 警告は10秒クールダウンで完全抑制 */
+      lastRescueWarn[side]=nowS;
+      if(side==='mine'){duck();
+        wood(64,t,0.055);wood(59,t+0.16,0.055);
+        pluck(40,t,0.035,seBus);
+        noise(t,0.18,0.012,'bandpass',700,0.8,seBus,500);
+      }else{
+        wood(67,t,0.05);wood(71,t+0.16,0.05);
+      }
+    }
     else if(name==='setupSelect'){wood([0,74,72,71,69][str],t,[0,0.07,0.075,0.08,0.085][str]);hoof(t,0.02,str);}
     else if(name==='setupPlace'){hoof(t,0.06,str);wood([0,74,72,71,69][str],t,[0,0.075,0.08,0.085,0.09][str]);
       noise(t,0.18,0.012,'highpass',3500,0.7);}
@@ -1141,7 +1236,7 @@ let mode=null; // 'cpu'|'online'|'2p'
 let cpuLevel=2,humanPlayer=0; // cpu戦で人間側
 let state=initialState(),turn=0,actionsLeft=2,gameOver=false,turnCount=1;
 let selectedId=null,preview=null; // preview:{action,result}
-const RULE_VERSION=6; /* 配置フェーズ追加 */
+const RULE_VERSION=7; /* 陣地囲み負け追加 */
 let drag=null; // ドラッグ操作中 {pointerId,cowId,zone,mode,ready,action,result,...}
 let undoStack=[];let historyCount=new Map();
 let anim=null; // {from:Map id->{x,y,ang},to:...,t0,dur}
@@ -1613,6 +1708,63 @@ function drawBlockedRotations(c,cow,entries,badges){
     }
   }
 }
+/* 陣地囲み警告: 赤リング＋救出！（手番側）／薄い破線（合法手が少ない陣地内牛） */
+function drawHomeDanger(c,ds){
+  if(phase!=='battle')return;
+  const items=[];
+  if(gameOver&&victory&&victory.winReason==='surrounded'){
+    for(const id of victory.trappedIds){
+      const cow=ds.cows.find(x=>x.id===id);
+      if(cow)items.push({cow,count:0,label:'囲まれた！'});
+    }
+  }else if(!gameOver){
+    /* 赤は「今の手番で助けないと負ける」合図に限定（相手ターンの自分の牛は赤くしない） */
+    for(const d of homeDangerCows(ds,turn))
+      items.push({cow:d.cow,count:d.count,label:d.count===0?'救出！':null});
+  }
+  for(const it of items){
+    const px=toPx(cowXY(it.cow));
+    c.save();
+    if(it.count===0){
+      c.beginPath();c.arc(px.x,px.y,view.p*0.60,0,7);
+      c.lineWidth=Math.max(5,view.p*0.11);c.strokeStyle='rgba(255,248,232,.95)';c.stroke();
+      c.beginPath();c.arc(px.x,px.y,view.p*0.60,0,7);
+      c.lineWidth=Math.max(3,view.p*0.065);c.strokeStyle='#c0392b';c.stroke();
+    }else{
+      c.beginPath();c.arc(px.x,px.y,view.p*0.56,0,7);
+      c.setLineDash([5,5]);c.lineWidth=2.5;
+      c.strokeStyle='rgba(255,140,46,.65)';c.stroke();c.setLineDash([]);
+    }
+    if(it.label){
+      c.font='900 15px sans-serif';
+      const w=c.measureText(it.label).width+20,h=26;
+      const lx=Math.max(w/2+2,Math.min(view.w-w/2-2,px.x));
+      /* ラベルは盤中央と反対側へ（下側の牧草地では牛の下。顔・数字に被せない） */
+      const ly=Math.max(h/2+2,Math.min(view.h-h/2-2,
+        px.y+(px.y<view.cy?-view.p*0.78:view.p*0.78)));
+      roundRect(c,lx-w/2,ly-h/2,w,h,h/2);
+      c.fillStyle='#c0392b';c.fill();
+      c.lineWidth=2;c.strokeStyle='#fff8e8';c.stroke();
+      c.fillStyle='#fff8e8';c.textAlign='center';c.textBaseline='middle';
+      c.fillText(it.label,lx,ly+1);
+    }
+    c.restore();
+  }
+}
+let lastRescueWarnKey='';
+function warnRescueIfNeeded(){
+  if(phase!=='battle'||gameOver)return;
+  const humanSide=mode==='2p'||(mode==='cpu'&&turn===humanPlayer)||
+    (mode==='online'&&NET&&turn===NET.myIndex);
+  if(!humanSide)return;
+  const trapped=trappedHomeCows(state,turn);
+  if(!trapped.length)return;
+  const k=stateKey(state,turn,2);
+  if(k===lastRescueWarnKey)return;
+  lastRescueWarnKey=k;
+  toast('⚠ 救出！ 陣地で囲まれてる');
+  if(navigator.vibrate)try{navigator.vibrate([30,40,30])}catch(e){}
+}
 function draw(){
   if(!view.w)return;
   const blockedBadges=[];
@@ -1771,6 +1923,7 @@ function draw(){
       inPasture:phase!=='setup'&&PASTURE_SET[1-cow.owner].has(key(f.q,f.r)),
       funbari:phase!=='setup'&&!gameOver&&funbariOf(ds)[cow.owner]},pose.opt));
   }
+  drawHomeDanger(c,ds);
   if(phase==='setup'&&setup)drawSetupOver(c);
   { /* ブロック✕バッジは牛の上層に */
     const seenB=new Set();
@@ -1828,7 +1981,18 @@ function refreshUI(){
   const mySide=(mode==='cpu'&&turn===humanPlayer)||mode==='2p'||(mode==='online'&&NET&&turn===NET.myIndex);
   const canEnd=!gameOver&&!busy&&!netWaiting&&!preview&&mySide&&(actionsLeft<=0||legalActions(state,turn,actionsLeft).length===0);
   $('endTurnBtn').classList.toggle('hidden',!canEnd);
+  /* 最後の1手で囲まれたまま確定すると負けるプレビュー警告 */
+  const previewLoses=!!(preview&&mySide&&
+    actionsLeft-actionCost(preview.action)<=0&&
+    trappedHomeCows(preview.result.state,turn).length);
+  $('decideBtn').classList.toggle('warn',previewLoses);
+  $('endTurnBtn').classList.toggle('warn',
+    !!(canEnd&&trappedHomeCows(state,turn).length));
   if(gameOver)$('msg').textContent='';
+  else if(previewLoses)$('msg').textContent='⚠ このままだと囲まれ負け';
+  else if(mySide&&trappedHomeCows(state,turn).length)
+    $('msg').textContent=actionsLeft>=2?'⚠ 救出！ 囲まれた牛を助けよう':
+      actionsLeft===1?'⚠ あと1回で救出！':'⚠ 囲まれたまま…';
   else if(mode==='online'&&!mine)$('msg').textContent='相手の番…';
   else if(mode==='cpu'&&turn!==humanPlayer)$('msg').textContent='CPUの番…';
   else if(preview&&preview.action.type==='backward')$('msg').textContent='後退（2回ぶん）';
@@ -1887,6 +2051,19 @@ function updateAudioFromState(prevState,opts){
     }else if(!fb[side]&&prev[side]){
       const gen=gameGen;
       setTimeout(()=>{if(gen===gameGen&&!gameOver)AudioSys.se('funbariOff');},300);
+    }
+  }
+  /* 陣地囲み警告: 危険が新たに生まれた瞬間だけ（エッジ発火・両者同時は自分側のみ） */
+  if(prevState&&phase==='battle'){
+    const newly=[0,1].filter(side=>
+      trappedHomeCows(state,side).length&&!trappedHomeCows(prevState,side).length);
+    if(newly.length){
+      const mineSide=persp>=0?persp:0;
+      const side=newly.includes(mineSide)?mineSide:newly[0];
+      const gen=gameGen,delay=sting?700:320;
+      setTimeout(()=>{if(gen===gameGen&&!gameOver)
+        /* 2pではどちらの牛でも警告音（相手側の上昇音にしない） */
+        AudioSys.se('rescueWarn',{side:(persp<0||side===mineSide)?'mine':'theirs'});},delay);
     }
   }
   return sting;
@@ -2027,7 +2204,7 @@ function beginCelebration(withSound){
       const cow=state.cows.find(c=>c.id===id);
       return{kind:a.kind,delay:a.delay,period:a.period,strength:cow?cow.strength:2};
     });
-    AudioSys.result(victory.kind,{cows,simultaneous:victory.drawReason==='simultaneous'});
+    AudioSys.result(victory.kind,{cows,simultaneous:victory.drawReason==='simultaneous',reason:victory.winReason});
   }
   draw();
 }
@@ -2345,7 +2522,7 @@ function startGame(){
     showPassCover('赤の配置','青は見ないでね',0,null);
   }
 }
-function endGame(winner,drawGame,drawReason){
+function endGame(winner,drawGame,drawReason,winReason){
   if(gameOver)return;
   gameOver=true;preview=null;selectedId=null;drag=null;
   AudioSys.setScene('ended');
@@ -2356,18 +2533,24 @@ function endGame(winner,drawGame,drawReason){
       drawReason==='turnLimit'?'200手たっても決まらなかった':'同じ局面が3回出ました';
   }else{
     const iWon=(mode==='cpu'&&winner===humanPlayer)||(mode==='online'&&NET&&winner===NET.myIndex);
+    const surrounded=winReason==='surrounded';
     if(mode==='2p'){
-      kind='win';title=(winner===0?'赤':'青')+'の勝ち！';sub='全員の頭が牧草地帯へ🌿';
+      kind='win';title=(winner===0?'赤':'青')+'の勝ち！';
+      sub=surrounded?'陣地で囲まれた！':'全員の頭が牧草地帯へ🌿';
       titleColor=winner===0?'#cd3e48':'#2b5c80';
     }else if(iWon){
-      kind='win';title='WIN! 🎉';sub='全員の頭が牧草地帯へ🌿';
+      kind='win';title='WIN! 🎉';
+      sub=surrounded?'相手の牛を陣地で囲んだ！':'全員の頭が牧草地帯へ🌿';
       titleColor=winner===0?'#cd3e48':'#2b5c80';
     }else{
-      kind='lose';title='まけ…';sub='相手の牛が全員入りました';titleColor='#82603c';
+      kind='lose';title='まけ…';
+      sub=surrounded?'陣地で囲まれた…':'相手の牛が全員入りました';titleColor='#82603c';
     }
   }
   clearVictory();
-  victory={gen:gameGen,winner,kind,drawReason:drawReason||null,phase:'waiting',
+  victory={gen:gameGen,winner,kind,drawReason:drawReason||null,winReason:winReason||null,
+    trappedIds:winReason==='surrounded'?trappedHomeCows(state,1-winner).map(c=>c.id):[],
+    phase:'waiting',
     assign:new Map(),duration:0,t0:performance.now(),celebrateStart:0,timers:[],
     baseSub:sub,oppRematch:!!(mode==='online'&&NET&&NET.rematch[1-NET.myIndex]),
     waitingRematch:false,oppLeft:false};
@@ -2432,7 +2615,16 @@ function doAction(action,actor,fromNet){
 }
 function endTurn(){
   if(gameOver)return;
+  /* 陣地囲み判定: 自分の番が終わった時に、陣地内で囲まれた牛がいたら負け */
+  const trapped=trappedHomeCows(state,turn);
+  if(trapped.length){
+    const loser=turn;
+    refreshUI();
+    endGame(1-loser,false,null,'surrounded');
+    return;
+  }
   turn=1-turn;actionsLeft=2;undoStack=[];selectedId=null;preview=null;
+  warnRescueIfNeeded();
   if(turn===0)turnCount++;
   if(recordHistory()>=3){refreshUI();endGame(-1,true,'repetition');return;}
   AudioSys.se('turnChange',{player:turn});
@@ -2441,7 +2633,7 @@ function endTurn(){
     $('passIcon').textContent='🐄';
     $('passTitle').textContent=(turn===0?'赤':'青')+'の番';
     $('passTitle').style.color=turn===0?'#cd3e48':'#2b5c80';
-    $('passSub').textContent='';
+    $('passSub').textContent=trappedHomeCows(state,turn).length?'⚠ 救出！囲まれた牛がいる':'';
     $('passOverlay').classList.remove('opaque');
     $('passOverlay').classList.remove('hidden');
   }
@@ -2992,6 +3184,7 @@ function netSend(msg){
 function netBroadcastState(lastAction){
   netSend({type:'state',seq:++NET.seq,state,turn,actionsLeft,turnCount,
     gameOver,drawReason:victory?victory.drawReason:null,
+    winner:victory?victory.winner:null,winReason:victory?victory.winReason:null,
     phase:'battle',round:NET.round,
     lastAction:lastAction||null,ruleVersion:RULE_VERSION});
 }
@@ -3042,7 +3235,13 @@ function applyNetState(msg){
   refreshUI();
   if(w===-2&&!gameOver)endGame(-1,true,'simultaneous');
   else if(w>=0&&!gameOver)endGame(w,false);
-  else if(msg.gameOver&&!gameOver)endGame(-1,true,msg.drawReason||'repetition');
+  else if(msg.gameOver&&!gameOver){
+    /* ホスト権威の決着（陣地囲み・引き分け）をそのまま受ける */
+    if(msg.winReason==='surrounded'&&(msg.winner===0||msg.winner===1))
+      endGame(msg.winner,false,null,'surrounded');
+    else endGame(-1,true,msg.drawReason||'repetition');
+  }
+  warnRescueIfNeeded();
 }
 function onNetMessage(net,msg){
   if(NET!==net)return;
